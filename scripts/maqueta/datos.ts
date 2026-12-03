@@ -265,6 +265,7 @@ const medianaDe = (xs: number[]) => {
 };
 /** Lo que devuelven las funciones de la base en la maqueta (supabase.rpc). */
 export const RPC: Record<string, unknown> = {
+  chat_registrar: { interaccion_id: 'chat-nuevo', mensajes: 4, omitidos: 0, cliente_id: 'cli-01' },
   chat_ajustes_de: { zona: 'America/Argentina/Buenos_Aires', hora_desde: 9, hora_hasta: 19, dias: [1, 2, 3, 4, 5], meta_respuesta_min: 60, sin_respuesta_horas: 24, seguimiento_horas: 48 },
   chat_resumen: Object.keys(ESPERAS).map((m) => {
     const cs = chats.filter((c) => c.equipo_miembro_id === m);

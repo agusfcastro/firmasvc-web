@@ -122,6 +122,29 @@ select pruebas.ok((public.chat_ajustes_guardar('aaaaaaaa-0000-0000-0000-00000000
 select pruebas.ok((select sum(en_meta) = 2 from public.interaccion_chat_metricas), 'con la meta de 3 horas, las dos esperas en horario entran');
 select pruebas.falla($$select public.chat_ajustes_guardar('aaaaaaaa-0000-0000-0000-000000000000', '{"hora_desde": 20, "hora_hasta": 9}')$$, 'check');
 
+-- ---------------------------------------------------------------------
+-- Borrar un chat subido por error
+-- ---------------------------------------------------------------------
+select pruebas.como_postgres();
+create table pruebas.borrar (id uuid);
+grant select on pruebas.borrar to authenticated;
+insert into pruebas.borrar select interaccion_id from public.interaccion_chat_metricas order by desde limit 1;
+
+select pruebas.como('00000000-0000-0000-0000-0000000000a4');
+select pruebas.falla($$select public.chat_borrar((select id from pruebas.borrar))$$, 'no podés borrarlo');
+select pruebas.como('00000000-0000-0000-0000-0000000000b1');
+select pruebas.falla($$select public.chat_borrar((select id from pruebas.borrar))$$, 'no podés borrarlo');
+
+select pruebas.como('00000000-0000-0000-0000-0000000000a3');
+select public.chat_borrar((select id from pruebas.borrar));
+select pruebas.ok((select count(*) from public.interaccion_chat_metricas) = 1, 'el closer borra su chat y se van sus cifras');
+select pruebas.ok(not exists (select 1 from public.interacciones where id = (select id from pruebas.borrar)), 'y el chat');
+select pruebas.ok((public.chat_registrar('aaaaaaaa-0000-0000-0000-000000000000', 'e0000000-0000-0000-0000-0000000000a3', null, 'whatsapp_export', (select contenido from pruebas.chat)) ->> 'mensajes')::int = 9,
+  'al subirlo de nuevo entran todos sus mensajes');
+
+select pruebas.como('00000000-0000-0000-0000-0000000000a1');
+select pruebas.ok(exists (select 1 from public.registro_accesos where accion = 'chat_borrado'), 'el borrado queda en la bitácora');
+
 -- Quitar el aviso frena las subidas nuevas.
 select public.equipo_chats_aviso('e0000000-0000-0000-0000-0000000000a3', false);
 select pruebas.falla($$select public.chat_registrar('aaaaaaaa-0000-0000-0000-000000000000', 'e0000000-0000-0000-0000-0000000000a3', null, 'whatsapp_export', (select contenido from pruebas.chat))$$,

@@ -47,6 +47,10 @@ export const ZONAS: { valor: string; texto: string }[] = [
 ];
 
 const LARGO_MAXIMO = 6000;
+/** Tope del archivo: un chat exportado «Sin archivos» pesa unos pocos MB. Más es que vino con fotos y audios. */
+export const MAX_ARCHIVO_CHAT = 50 * 1024 * 1024;
+/** Tope de mensajes por subida. Es el mismo que pone la base en chat_registrar(). */
+export const MAX_MENSAJES_CHAT = 20000;
 const INVISIBLES = /[‎‏‪-‮⁦-⁩﻿]/g;
 const ESPACIOS = /[   ]/g;
 // [fecha, hora] o fecha, hora -

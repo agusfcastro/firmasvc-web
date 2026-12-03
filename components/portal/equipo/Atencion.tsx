@@ -1,16 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { MessageCircle, Settings2, Upload } from 'lucide-react';
-import { Button } from '../../Button';
+import { MessageCircle, RotateCcw, Settings2, Trash2, Upload } from 'lucide-react';
+import { Button, claseBotonHero } from '../../Button';
 import { supabase } from '../supabase';
 import { mensajeAmable } from '../errores';
 import { Aviso, Bloque, Campo, Cifras, Enlace, Etiqueta, Interruptor, claseInput } from '../ui';
 import { Selector } from '../campos';
 import { rolDe, type IntegranteEquipo } from '../crm/tipos';
+import { whatsapp } from '../planes';
 import type { BaseEquipo } from './EquipoApp';
+import { fechaLarga, isoLocal } from './tipos';
 import {
   ZONAS,
   armarContenido,
   duracionCorta,
+  MAX_ARCHIVO_CHAT,
+  MAX_MENSAJES_CHAT,
   leerArchivo,
   mediana,
   porcentaje,
@@ -46,16 +50,23 @@ const AJUSTES_BASE: AjustesChats = {
   seguimiento_horas: 48,
 };
 
+/** El chat que se acaba de subir, para poder deshacerlo. */
+interface ChatHecho {
+  interaccion_id: string;
+  nombre: string;
+}
+
 interface ChatListado extends MetricaChat {
   titulo: string | null;
   cliente_id: string | null;
 }
 
-const fechaCorta = (iso: string) => new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short' }).format(new Date(iso));
+/** Fecha de un instante como el resto de Equipo: «2 de noviembre». */
+const fecha = (iso: string) => fechaLarga(isoLocal(new Date(iso)));
 const normal = (s: string) =>
   s
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
 
@@ -67,13 +78,16 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
   const [ajustes, setAjustes] = useState<AjustesChats>(AJUSTES_BASE);
   const [clientes, setClientes] = useState<{ id: string; nombre: string }[]>([]);
   const [cargado, setCargado] = useState(false);
+  const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
+  /** Lo que acaba de pasar. Con deshacer, el chat recién subido se puede sacar. */
+  const [aviso, setAviso] = useState<{ texto: string; deshacer?: ChatHecho } | null>(null);
   const [subir, setSubir] = useState(false);
   const [verAjustes, setVerAjustes] = useState(false);
 
   const cargar = useCallback(async () => {
     if (!supabase) return;
+    setCargando(true);
     const hasta = new Date(Date.now() + 86_400_000);
     const desde = new Date(Date.now() - dias * 86_400_000);
     const [r, m, a, c] = await Promise.all([
@@ -99,11 +113,17 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
     if (a.data) setAjustes({ ...AJUSTES_BASE, ...(a.data as AjustesChats) });
     setClientes((c.data as { id: string; nombre: string }[]) ?? []);
     setCargado(true);
+    setCargando(false);
   }, [orgId, dias]);
 
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  // Lo que acaba de pasar se ve siempre, aunque se haya actuado más abajo en la pantalla.
+  useEffect(() => {
+    if (aviso) document.getElementById('aviso-atencion')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [aviso]);
 
   async function marcarAviso(m: IntegranteEquipo, avisado: boolean) {
     if (!supabase) return;
@@ -113,9 +133,22 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
     await recargarEquipo();
   }
 
+  /** Saca un chat subido por error. Con «Deshacer» no pregunta: el chat se acaba de subir. */
+  async function borrar(c: ChatHecho, preguntar: boolean) {
+    if (!supabase) return;
+    if (preguntar && !window.confirm(`¿Borramos el chat con ${c.nombre}? Se van sus mensajes y sus cifras. Si fue un error, después lo podés volver a subir.`)) return;
+    const { error: e } = await supabase.rpc('chat_borrar', { p_interaccion: c.interaccion_id });
+    if (e) return setError(mensajeAmable(e));
+    setAviso({ texto: `Se borró el chat con ${c.nombre} y sus cifras.` });
+    await cargar();
+  }
+
   const activos = equipo.filter((m) => m.activo);
-  const visibles = lidera ? activos : activos.filter((m) => m.id === yo?.id);
   const porPersona = new Map(resumen.map((r) => [r.equipo_miembro_id, r]));
+  // Quien lidera ve a todos. El resto, su fila y las que la base le deja leer (el Account Manager ve las de todos).
+  const visibles = lidera ? activos : activos.filter((m) => m.id === yo?.id || porPersona.has(m.id));
+  const puedeBorrar = (miembro: string | null) => !soloLectura && (lidera || (Boolean(yo) && miembro === yo?.id));
+  const puedeSubir = (lidera || Boolean(yo)) && !soloLectura;
   const todas = chats.flatMap((c) => c.esperas_seg ?? []);
   const enHorario = chats.reduce((s, c) => s + c.turnos_cliente_en_horario, 0);
   const enMeta = chats.reduce((s, c) => s + c.en_meta, 0);
@@ -137,7 +170,7 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
           Cómo le contesta el equipo a los clientes por WhatsApp. Se mide desde que el cliente escribe hasta que alguien del equipo le responde, dentro del horario de atención de la empresa ({ajustes.hora_desde} a {ajustes.hora_hasta} h, {ajustes.dias.map((d) => DIAS_SEMANA[d - 1]).join(', ')}). La meta es contestar en menos de {duracionCorta(ajustes.meta_respuesta_min * 60)}.
         </p>
         <div className="flex flex-wrap gap-2 items-center">
-          <Selector value={String(dias)} onChange={(e) => setDias(Number(e.target.value))} aria-label="Período" className="w-[190px]">
+          <Selector value={String(dias)} onChange={(e) => setDias(Number(e.target.value))} aria-label="Período" className="w-[190px]" disabled={cargando}>
             {PERIODOS.map((p) => (
               <option key={p.dias} value={p.dias}>
                 {p.texto}
@@ -149,7 +182,7 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
               <Settings2 size={17} aria-hidden="true" /> Ajustes
             </Button>
           )}
-          {(lidera || yo) && !soloLectura && (
+          {puedeSubir && (
             <Button onClick={() => setSubir(!subir)}>
               <Upload size={17} aria-hidden="true" /> Subir un chat
             </Button>
@@ -157,8 +190,31 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
         </div>
       </div>
 
-      {error && <Aviso tipo="error">{error}</Aviso>}
-      {aviso && <Aviso tipo="ok">{aviso}</Aviso>}
+      {error && (
+        <Aviso tipo="error">
+          {error}{' '}
+          <button type="button" className="underline font-semibold" onClick={() => void cargar()}>
+            Reintentar
+          </button>
+        </Aviso>
+      )}
+      {aviso && (
+        <div id="aviso-atencion" className="scroll-mt-24">
+          <Aviso tipo="ok">
+            {aviso.texto}
+            {aviso.deshacer && (
+              <span className="inline-flex flex-wrap gap-x-4 ml-2">
+                <button type="button" className="underline font-semibold inline-flex items-center gap-1" onClick={() => void borrar(aviso.deshacer!, false)}>
+                  <RotateCcw size={13} aria-hidden="true" /> Deshacer
+                </button>
+                <button type="button" className="underline font-semibold" onClick={() => setSubir(true)}>
+                  Subir otro chat
+                </button>
+              </span>
+            )}
+          </Aviso>
+        </div>
+      )}
 
       {verAjustes && (
         <FormAjustes
@@ -166,7 +222,7 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
           inicial={ajustes}
           alGuardar={async (n) => {
             setVerAjustes(false);
-            setAviso(`Ajustes guardados. Se volvieron a medir ${n} chats con el contenido todavía guardado.`);
+            setAviso({ texto: `Ajustes guardados. Se volvieron a medir ${n} chats con el contenido todavía guardado.` });
             await cargar();
           }}
           alCancelar={() => setVerAjustes(false)}
@@ -182,9 +238,9 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
           clientes={clientes}
           zona={ajustes.zona}
           alMarcarAviso={marcarAviso}
-          alTerminar={async (texto) => {
+          alTerminar={async (texto, deshacer) => {
             setSubir(false);
-            setAviso(texto);
+            setAviso({ texto, deshacer });
             await cargar();
           }}
           alCancelar={() => setSubir(false)}
@@ -192,6 +248,7 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
       )}
 
       <Cifras
+        cargando={cargando}
         items={[
           { titulo: 'Chats medidos', valor: chats.length },
           { titulo: 'Respuesta típica', valor: duracionCorta(mediana(todas)), nota: 'La mediana, en horario de atención.' },
@@ -202,7 +259,9 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
 
       <Bloque titulo="Por persona" sinRelleno>
         {visibles.length === 0 ? (
-          <p className="px-5 py-4 text-piedra text-sm">Todavía no hay nadie en el equipo.</p>
+          <p className="px-5 py-4 text-piedra text-sm">
+            {lidera ? 'Todavía no hay nadie en el equipo. Sumalo desde Personas para medir sus chats.' : 'No estás en el equipo de la empresa, así que no hay chats tuyos para ver. Pedile al titular que te sume.'}
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-[13.5px]">
@@ -240,7 +299,7 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
                           <Interruptor
                             activo={Boolean(m.chats_aviso_en)}
                             alCambiar={soloLectura ? undefined : (v) => void marcarAviso(m, v)}
-                            etiqueta={m.chats_aviso_en ? `Avisado el ${fechaCorta(m.chats_aviso_en)}` : 'Sin avisar'}
+                            etiqueta={m.chats_aviso_en ? `Avisado el ${fecha(m.chats_aviso_en)}` : 'Sin avisar'}
                           />
                         </td>
                       )}
@@ -257,10 +316,22 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
         {chats.length === 0 ? (
           <div className="px-5 py-6 flex flex-col gap-2 items-start">
             <MessageCircle size={22} className="text-piedra" aria-hidden="true" />
-            <p className="text-[14px]">Todavía no hay chats en este período.</p>
+            <p className="text-[14px]">{dias < 90 ? `No hay chats de los últimos ${dias} días.` : 'Todavía no hay chats medidos.'}</p>
             <p className="text-[13px] text-piedra max-w-[560px]">
-              En WhatsApp, abrí el chat con el cliente, tocá los tres puntos (o el nombre, en iPhone) › Más › Exportar chat › Sin archivos. Después subilo acá con «Subir un chat».
+              Acá van a aparecer los chats del equipo con sus clientes, con cuánto tardó cada respuesta. En WhatsApp, abrí el chat con el cliente, tocá los tres puntos (o el nombre, en iPhone) › Más › Exportar chat › Sin archivos, y subilo acá.
             </p>
+            <div className="flex flex-wrap gap-2 mt-1">
+              {puedeSubir && (
+                <Button onClick={() => setSubir(true)}>
+                  <Upload size={17} aria-hidden="true" /> Subir un chat
+                </Button>
+              )}
+              {dias < 90 && (
+                <Button variant="ghost" onClick={() => setDias(90)}>
+                  Ver los últimos 90 días
+                </Button>
+              )}
+            </div>
           </div>
         ) : (
           <ul>
@@ -269,8 +340,8 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
                 <div className="min-w-[220px] flex-1">
                   <p className="font-semibold text-[14px]">{clienteDe(c.cliente_id) ?? c.titulo?.replace(/^WhatsApp con /, '') ?? 'Chat'}</p>
                   <p className="text-[12.5px] text-piedra">
-                    {nombreDe(c.equipo_miembro_id)} · {fechaCorta(c.desde)}
-                    {fechaCorta(c.hasta) !== fechaCorta(c.desde) ? ` al ${fechaCorta(c.hasta)}` : ''} · {c.mensajes_equipo + c.mensajes_cliente} mensajes
+                    {nombreDe(c.equipo_miembro_id)} · {fecha(c.desde)}
+                    {fecha(c.hasta) !== fecha(c.desde) ? ` al ${fecha(c.hasta)}` : ''} · {c.mensajes_equipo + c.mensajes_cliente} mensajes
                   </p>
                 </div>
                 <span className="text-[13px] tabular-nums">Primera respuesta: {duracionCorta(c.primera_respuesta_seg)}</span>
@@ -278,6 +349,17 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
                 {c.sin_respuesta > 0 && <Etiqueta tono="alerta">{c.sin_respuesta === 1 ? 'Un mensaje sin respuesta' : `${c.sin_respuesta} sin respuesta`}</Etiqueta>}
                 {c.seguimientos > 0 && <Etiqueta tono="bosque">{c.seguimientos === 1 ? 'Hizo seguimiento' : `${c.seguimientos} seguimientos`}</Etiqueta>}
                 {c.termina_en === 'cliente' && c.sin_respuesta === 0 && <Etiqueta>Le toca al equipo</Etiqueta>}
+                {puedeBorrar(c.equipo_miembro_id) && (
+                  <button
+                    type="button"
+                    className={claseBotonHero('ghost', 'sm', false, true)}
+                    aria-label={`Borrar el chat con ${clienteDe(c.cliente_id) ?? c.titulo?.replace(/^WhatsApp con /, '') ?? 'este contacto'}`}
+                    title="Borrar este chat"
+                    onClick={() => void borrar({ interaccion_id: c.interaccion_id, nombre: clienteDe(c.cliente_id) ?? c.titulo?.replace(/^WhatsApp con /, '') ?? 'este contacto' }, true)}
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -303,7 +385,7 @@ const SubirChat: React.FC<{
   clientes: { id: string; nombre: string }[];
   zona: string;
   alMarcarAviso: (m: IntegranteEquipo, avisado: boolean) => Promise<void>;
-  alTerminar: (texto: string) => Promise<void>;
+  alTerminar: (texto: string, deshacer?: ChatHecho) => Promise<void>;
   alCancelar: () => void;
 }> = ({ orgId, equipo, lidera, yo, clientes, zona: zonaInicial, alMarcarAviso, alTerminar, alCancelar }) => {
   const elegibles = lidera ? equipo : equipo.filter((m) => m.id === yo?.id);
@@ -335,9 +417,14 @@ const SubirChat: React.FC<{
   async function elegirArchivo(f: File | undefined) {
     if (!f) return;
     setError(null);
+    if (f.size > MAX_ARCHIVO_CHAT) {
+      setChat(null);
+      return setError(`El archivo pesa ${Math.round(f.size / 1024 / 1024)} MB y el límite es ${MAX_ARCHIVO_CHAT / 1024 / 1024} MB. Seguro se exportó con los archivos: exportalo de nuevo eligiendo «Sin archivos».`);
+    }
     setLeyendo(true);
     try {
       const leido = await leerArchivo(f);
+      if (leido.mensajes.length > MAX_MENSAJES_CHAT) throw new Error(`El chat tiene ${leido.mensajes.length.toLocaleString('es-AR')} mensajes y el límite es ${MAX_MENSAJES_CHAT.toLocaleString('es-AR')} por subida. Exportá un chat más corto o pedile a FIRMA que lo suba por partes.`);
       setContacto('');
       setChat(leido);
     } catch (e) {
@@ -370,12 +457,14 @@ const SubirChat: React.FC<{
       p_contenido: contenido,
     });
     setEnviando(false);
-    if (e) return setError(mensajeAmable(e));
-    const r = data as { duplicado?: boolean; mensajes?: number; omitidos?: number; cliente_id?: string | null };
+    // Si se cortó la conexión, volver a subirlo es seguro: lo que ya entró no se duplica.
+    if (e) return setError(`${mensajeAmable(e)} El chat que elegiste sigue acá: podés volver a subirlo, lo que ya haya entrado no se repite.`);
+    const r = data as { duplicado?: boolean; interaccion_id?: string; mensajes?: number; omitidos?: number; cliente_id?: string | null };
     if (r.duplicado) return alTerminar('Ese chat ya estaba subido completo. No había mensajes nuevos.');
-    const conCliente = r.cliente_id ? ` y quedó en la ficha de ${clientes.find((c) => c.id === r.cliente_id)?.nombre ?? 'su cliente'}` : '';
+    const delCrm = r.cliente_id ? clientes.find((c) => c.id === r.cliente_id)?.nombre ?? null : null;
+    const conCliente = r.cliente_id ? (delCrm && normal(delCrm) !== normal(contacto) ? ` y quedó en la ficha de ${delCrm}` : ' y quedó en su ficha del CRM') : '';
     const omitidos = r.omitidos ? ` Los ${r.omitidos} anteriores ya estaban.` : '';
-    await alTerminar(`Entraron ${r.mensajes} mensajes del chat con ${contacto.trim()}${conCliente}.${omitidos}`);
+    await alTerminar(`Entraron ${r.mensajes} mensajes del chat con ${contacto.trim()}${conCliente}.${omitidos}`, r.interaccion_id ? { interaccion_id: r.interaccion_id, nombre: contacto.trim() } : undefined);
   }
 
   const primero = chat?.mensajes[0]?.local;
@@ -386,7 +475,7 @@ const SubirChat: React.FC<{
     <Bloque titulo="Subir un chat de WhatsApp">
       <div className="flex flex-col gap-5 max-w-[720px]">
         <p className="text-[13.5px] leading-[1.5] text-piedra">
-          En WhatsApp, abrí el chat con el cliente › Más › <strong>Exportar chat</strong> › <strong>Sin archivos</strong>, y subí el .txt o el .zip que te da. Si ya lo subiste antes, entran solo los mensajes nuevos.
+          En WhatsApp, abrí el chat con el cliente › Más › <strong>Exportar chat</strong> › <strong>Sin archivos</strong>, y subí el .txt o el .zip que te da (hasta {MAX_ARCHIVO_CHAT / 1024 / 1024} MB). Si ya lo subiste antes, entran solo los mensajes nuevos.
         </p>
         <div className="grid gap-4 desk:grid-cols-2">
           <Campo etiqueta="Persona del equipo">
@@ -417,7 +506,14 @@ const SubirChat: React.FC<{
           </Aviso>
         )}
         {leyendo && <p className="text-piedra text-sm" role="status">Leyendo el chat…</p>}
-        {error && <Aviso tipo="error">{error}</Aviso>}
+        {error && (
+          <Aviso tipo="error">
+            {error}{' '}
+            <a className="underline font-semibold" href={whatsapp('Hola, no puedo subir un chat de WhatsApp en Equipo › Atención del portal.')} target="_blank" rel="noreferrer">
+              Escribir a FIRMA por WhatsApp
+            </a>
+          </Aviso>
+        )}
 
         {chat && (
           <>
@@ -500,7 +596,12 @@ const FormAjustes: React.FC<{ orgId: string; inicial: AjustesChats; alGuardar: (
 
   async function guardar() {
     if (!supabase) return;
+    const fuera = (v: number, min: number, max: number) => !Number.isInteger(v) || v < min || v > max;
+    if (fuera(a.hora_desde, 0, 23) || fuera(a.hora_hasta, 1, 24)) return setError('Las horas van de 0 a 24, en números enteros.');
     if (a.hora_hasta <= a.hora_desde) return setError('La hora de cierre tiene que ser después de la de apertura.');
+    if (fuera(a.meta_respuesta_min, 1, 1440)) return setError('La meta de respuesta va de 1 a 1440 minutos (un día).');
+    if (fuera(a.sin_respuesta_horas, 1, 336)) return setError('«Sin respuesta» va de 1 a 336 horas (dos semanas).');
+    if (fuera(a.seguimiento_horas, 1, 720)) return setError('«Seguimiento» va de 1 a 720 horas (un mes).');
     if (!a.dias.length) return setError('Elegí al menos un día de atención.');
     setGuardando(true);
     setError(null);
@@ -609,7 +710,7 @@ export const AtencionPersona: React.FC<{ orgId: string; miembro: IntegranteEquip
           </div>
           <p className="text-[12px] text-piedra mt-3">
             Últimos 30 días.{' '}
-            {miembro.chats_aviso_en ? `Se le avisó que sus chats se miden el ${fechaCorta(miembro.chats_aviso_en)}.` : 'Todavía no se le avisó que sus chats se miden.'}{' '}
+            {miembro.chats_aviso_en ? `Se le avisó que sus chats se miden el ${fecha(miembro.chats_aviso_en)}.` : 'Todavía no se le avisó que sus chats se miden.'}{' '}
             <Enlace a="/portal/equipo/atencion" className="underline">
               Ver la atención del equipo
             </Enlace>

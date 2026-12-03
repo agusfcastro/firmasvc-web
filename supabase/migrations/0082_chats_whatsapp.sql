@@ -29,6 +29,8 @@
 --            revisan para medir la atención (equipo_miembros.chats_aviso_en).
 --   Lectura  La de interacciones: titular, CSM y FIRMA todo; closer y
 --            setter, lo suyo. Suben quien lidera y la propia persona.
+--   Borrar   Un chat subido por error lo borran quien lidera y la propia
+--            persona (chat_borrar). Se van el contenido y sus cifras.
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -233,8 +235,9 @@ $$;
 -- (desde el servidor, más adelante). Devuelve {interaccion_id, mensajes}
 -- o {duplicado} si no trae mensajes nuevos.
 -- p_contenido: {contacto, zona, mensajes: [{en, de, miembro?, tipo, texto}]}
--- Si el mismo chat ya se subió, entran solo los mensajes posteriores al
--- último que ya estaba.
+-- Si el mismo chat ya se subió, entran solo los mensajes que no caen
+-- dentro de un tramo ya guardado (así, si se borra un tramo, al volver a
+-- subir el chat sus mensajes vuelven a entrar).
 -- ---------------------------------------------------------------------
 create or replace function public.chat_registrar(
   p_org uuid, p_miembro uuid, p_cliente uuid, p_fuente text, p_contenido jsonb)
@@ -243,7 +246,6 @@ declare
   m equipo_miembros%rowtype;
   contacto text := left(btrim(coalesce(p_contenido ->> 'contacto', '')), 120);
   indice text;
-  ultimo timestamptz;
   mensajes jsonb;
   equipo uuid[];
   cliente uuid := p_cliente;
@@ -292,9 +294,6 @@ begin
   end if;
 
   indice := crm_indice('chat', contacto);
-  select max(hasta) into ultimo from interaccion_chat_metricas
-   where organizacion_id = p_org and equipo_miembro_id = p_miembro and contacto_indice = indice;
-
   select coalesce(jsonb_agg(jsonb_build_object(
            'en', to_jsonb((e ->> 'en')::timestamptz), 'de', e ->> 'de',
            'miembro', case when e ->> 'de' = 'equipo' then coalesce(e ->> 'miembro', p_miembro::text) end,
@@ -303,7 +302,9 @@ begin
          min((e ->> 'en')::timestamptz), max((e ->> 'en')::timestamptz)
     into mensajes, v_desde, v_hasta
     from jsonb_array_elements(p_contenido -> 'mensajes') with ordinality t(e, ord)
-   where ultimo is null or (e ->> 'en')::timestamptz > ultimo;
+   where not exists (select 1 from interaccion_chat_metricas k
+                      where k.organizacion_id = p_org and k.equipo_miembro_id = p_miembro and k.contacto_indice = indice
+                        and (e ->> 'en')::timestamptz between k.desde and k.hasta);
 
   if jsonb_array_length(mensajes) = 0 then
     return jsonb_build_object('duplicado', true);
@@ -357,6 +358,27 @@ begin
 
   return jsonb_build_object('interaccion_id', nueva, 'mensajes', jsonb_array_length(mensajes), 'cliente_id', cliente,
                             'desde', v_desde, 'hasta', v_hasta, 'omitidos', jsonb_array_length(p_contenido -> 'mensajes') - jsonb_array_length(mensajes));
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- chat_borrar(): saca un chat subido por error, con su contenido y sus
+-- cifras. Quien lidera el equipo y la propia persona. Queda en la bitácora.
+-- Si después se vuelve a subir, entran todos sus mensajes.
+-- ---------------------------------------------------------------------
+create or replace function public.chat_borrar(p_interaccion uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  x interacciones%rowtype;
+begin
+  select * into x from interacciones where id = p_interaccion and canal = 'whatsapp' for update;
+  if not found or not (lidera_equipo(x.organizacion_id) or coalesce(mi_integrante(x.organizacion_id) = x.equipo_miembro_id, false)) then
+    raise exception 'No existe ese chat o no podés borrarlo.' using errcode = '42501';
+  end if;
+  delete from interacciones where id = x.id;
+  insert into registro_accesos (usuario_id, actor_id, accion, organizacion_id, objeto_tipo, objeto_id, detalle)
+  values (auth.uid(), auth.uid(), 'chat_borrado', x.organizacion_id, 'interaccion', x.id::text,
+          jsonb_build_object('organizacion_id', x.organizacion_id, 'equipo_miembro_id', x.equipo_miembro_id, 'fuente', x.fuente));
 end;
 $$;
 
@@ -459,10 +481,10 @@ grant select on public.chat_ajustes, public.interaccion_chat_metricas to authent
 
 revoke all on function public.chat_medir(uuid) from public, anon, authenticated;
 grant execute on function public.chat_medir(uuid) to service_role;
-revoke all on function public.chat_ajustes_de(uuid), public.chat_registrar(uuid, uuid, uuid, text, jsonb),
+revoke all on function public.chat_ajustes_de(uuid), public.chat_registrar(uuid, uuid, uuid, text, jsonb), public.chat_borrar(uuid),
   public.equipo_chats_aviso(uuid, boolean), public.chat_ajustes_guardar(uuid, jsonb),
   public.chat_resumen(uuid, timestamptz, timestamptz) from public, anon;
-grant execute on function public.chat_ajustes_de(uuid), public.chat_registrar(uuid, uuid, uuid, text, jsonb),
+grant execute on function public.chat_ajustes_de(uuid), public.chat_registrar(uuid, uuid, uuid, text, jsonb), public.chat_borrar(uuid),
   public.equipo_chats_aviso(uuid, boolean), public.chat_ajustes_guardar(uuid, jsonb),
   public.chat_resumen(uuid, timestamptz, timestamptz) to authenticated, service_role;
 
