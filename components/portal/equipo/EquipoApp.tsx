@@ -13,6 +13,7 @@ import { Objetivos } from './Objetivos';
 import { Reportes } from './Reportes';
 import { Personas } from './Personas';
 import { FichaPersona } from './FichaPersona';
+import { Atencion } from './Atencion';
 import { armarExcel, descargar, logoFirma, nombreArchivo } from './excel';
 import { hoy, lideraEquipo, mesDe, reporteSeguro, type Hito, type Objetivo, type Reporte, type Respuesta, type Victoria } from './tipos';
 
@@ -24,11 +25,12 @@ import { hoy, lideraEquipo, mesDe, reporteSeguro, type Hito, type Objetivo, type
  *   /portal/equipo/victorias      victorias, el muro y lo que falta validar
  *   /portal/equipo/objetivos      objetivos con su avance e hitos por rol
  *   /portal/equipo/reportes    el reporte de cada uno y quién lo entregó
+ *   /portal/equipo/atencion    cómo le contesta cada uno a los clientes por WhatsApp (0082)
  * Lideran el equipo FIRMA, el titular y quien tiene el área Operaciones:
  * validan victorias, ponen objetivos, arman los reportes y bajan el Excel.
  */
 
-type Pestana = 'personas' | 'victorias' | 'objetivos' | 'reportes';
+type Pestana = 'personas' | 'victorias' | 'objetivos' | 'reportes' | 'atencion';
 
 /** Lo que comparten las tres pestañas. */
 export interface BaseEquipo {
@@ -55,7 +57,7 @@ export const EquipoApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | 
   const vista = useVistaPrevia();
   const soloLectura = Boolean(vista);
   const lidera = lideraEquipo(perfil);
-  const pestana: Pestana = ruta.endsWith('/objetivos') ? 'objetivos' : ruta.endsWith('/reportes') ? 'reportes' : ruta.endsWith('/victorias') ? 'victorias' : 'personas';
+  const pestana: Pestana = ruta.endsWith('/atencion') ? 'atencion' : ruta.endsWith('/objetivos') ? 'objetivos' : ruta.endsWith('/reportes') ? 'reportes' : ruta.endsWith('/victorias') ? 'victorias' : 'personas';
   const personaId = ruta.match(/^\/portal\/equipo\/persona\/([0-9a-f-]{36})/)?.[1] ?? null;
 
   const [orgs, setOrgs] = useState<Organizacion[]>([]);
@@ -260,6 +262,7 @@ export const EquipoApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | 
             { clave: 'victorias', titulo: 'Victorias' },
             { clave: 'objetivos', titulo: 'Objetivos' },
             { clave: 'reportes', titulo: 'Reportes' },
+            { clave: 'atencion', titulo: 'Atención' },
           ]}
           activa={pestana}
           alCambiar={ir}
@@ -278,6 +281,8 @@ export const EquipoApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | 
           <Objetivos base={base} />
         ) : pestana === 'reportes' ? (
           <Reportes base={base} />
+        ) : pestana === 'atencion' ? (
+          <Atencion base={base} />
         ) : (
           <Victorias base={base} nueva={nueva} cerrarNueva={() => setNueva(false)} />
         )}

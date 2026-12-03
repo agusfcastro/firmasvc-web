@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '../../Button';
+import { AtencionPersona } from './Atencion';
 import { Aviso, Bloque, Etiqueta } from '../ui';
 import { avisoDeGoogle, conectarGoogle, pedirGoogle, useConexionesGoogle } from '../google';
 import { FilaReunion, FormReunion } from '../crm/ReunionUI';
@@ -219,6 +220,8 @@ export const FichaPersona: React.FC<{ base: BaseEquipo; id: string }> = ({ base,
             <p className="text-[12px] text-piedra mt-2">Promedio de la asistencia a sus reuniones de los últimos 90 días y del avance de sus objetivos.</p>
           </div>
         </Bloque>
+
+        <AtencionPersona orgId={orgId} miembro={m} />
 
         <Bloque titulo="Objetivos">
           {obs.length ? (

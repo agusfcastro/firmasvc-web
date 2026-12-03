@@ -6,6 +6,7 @@
  *   ?pantalla=firmas         Firmas visto por FIRMA
  *   ?pantalla=admin-documentos  Administración › Documentos
  *   ?ruta=/portal/crm/...    cualquier pantalla del CRM como la ve el titular (ficha, casos, reuniones…)
+ *   ?ruta=/portal/equipo/... cualquier pantalla de Equipo como la ve el titular (atencion, persona/<id>…)
  */
 import React from 'react';
 import ReactDOM from 'react-dom/client';
@@ -18,6 +19,7 @@ import { AltaCliente } from '../../components/portal/crm/AltaCliente';
 import { Firmas } from '../../components/portal/firmas/Firmas';
 import { PanelAdmin } from '../../components/portal/admin/PanelAdmin';
 import { CrmApp } from '../../components/portal/crm/CrmApp';
+import { EquipoApp } from '../../components/portal/equipo/EquipoApp';
 import { ORG, PERFIL, PERFIL_FIRMA } from './datos';
 import type { Organizacion, Perfil } from '../../components/portal/tipos';
 
@@ -47,6 +49,9 @@ const rutaCrm = q.get('ruta');
 if (rutaCrm?.startsWith('/portal/crm')) {
   ruta = rutaCrm;
   contenido = <CrmApp perfil={titular} organizacion={org} ruta={ruta} />;
+} else if (rutaCrm?.startsWith('/portal/equipo')) {
+  ruta = rutaCrm;
+  contenido = <EquipoApp perfil={titular} organizacion={org} ruta={ruta} />;
 } else if (pantalla === 'documentos') {
   ruta = seccion ? `/portal/documentos/${seccion}` : '/portal/documentos';
   contenido = <Documentos perfil={firma} organizacion={null} ruta={ruta} />;

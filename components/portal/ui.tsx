@@ -27,6 +27,7 @@ import {
   Building2,
   ChevronsLeft,
   ClipboardList,
+  MessageCircle,
   ListChecks,
   Mail,
   PanelLeftOpen,
@@ -542,10 +543,11 @@ function panelDe(clave: ClaveSeccion | undefined, ruta: string, permisos: Permis
       grupos: [
         {
           items: [
-            { a: '/portal/equipo', titulo: 'Personas', icono: Users, activo: !en('victorias') && !en('objetivos') && !en('reportes') },
+            { a: '/portal/equipo', titulo: 'Personas', icono: Users, activo: !en('victorias') && !en('objetivos') && !en('reportes') && !en('atencion') },
             { a: '/portal/equipo/victorias', titulo: 'Victorias', icono: Trophy, activo: en('victorias') },
             { a: '/portal/equipo/objetivos', titulo: 'Objetivos', icono: Target, activo: en('objetivos') },
             { a: '/portal/equipo/reportes', titulo: 'Reportes', icono: ClipboardList, activo: en('reportes') },
+            { a: '/portal/equipo/atencion', titulo: 'Atención', icono: MessageCircle, activo: en('atencion') },
           ],
         },
       ],

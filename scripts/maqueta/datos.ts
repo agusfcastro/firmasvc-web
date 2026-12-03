@@ -45,7 +45,7 @@ const equipo = [
   { id: 'cl-1', nombre: 'Lucas Ferreyra', rol_comercial: 'closer' },
   { id: 'cl-2', nombre: 'Julieta Paz', rol_comercial: 'closer' },
   { id: 'se-1', nombre: 'Bruno Sosa', rol_comercial: 'setter' },
-].map((m) => ({ ...m, organizacion_id: ORG, activo: true, email: null, usuario_id: null, cargo: null, creado_en: iso(hoy - 300 * DIA) }));
+].map((m) => ({ ...m, organizacion_id: ORG, activo: true, email: null, usuario_id: null, cargo: null, creado_en: iso(hoy - 300 * DIA), chats_aviso_en: m.id === 'se-1' ? null : iso(hoy - 40 * DIA) }));
 
 const servicios = [
   { clave: '3M', nombre: 'Programa 3 meses', duracion_meses: 3, monto: 1500 },
@@ -239,7 +239,49 @@ const documentos: Fila[] = [
   documento('delta-setter', 'org-delta', 'equipo', 'Contrato de setter', 'Agenda, objetivos y pago por reunión calificada.', 6, { equipo_miembro_id: 'se-delta', contrato_vence_el: dia(hoy + 120 * DIA) }),
 ];
 
+/* Atención por WhatsApp (0082): chats medidos y lo que devuelven sus funciones. */
+const chats: Fila[] = [];
+const chatsInteracciones: Fila[] = [];
+const ESPERAS: Record<string, number[]> = { 'cl-1': [240, 600, 1500, 900], 'cl-2': [1800, 5400, 9000], 'am-1': [300, 420, 660, 180, 1200] };
+Object.entries(ESPERAS).forEach(([miembro, base], j) => {
+  for (let k = 0; k < 6 + j * 2; k++) {
+    const id = `chat-${miembro}-${k}`;
+    const desde = hoy - (k * 3 + j) * DIA - 5 * 3600_000;
+    const esperas = base.map((e, i) => e + ((k * 7 + i * 13) % 5) * 120);
+    const sin = (k + j) % 4 === 0 ? 1 : 0;
+    chats.push({
+      interaccion_id: id, organizacion_id: ORG, equipo_miembro_id: miembro, desde: iso(desde), hasta: iso(desde + (k % 3 + 1) * DIA),
+      mensajes_equipo: 6 + k, mensajes_cliente: 5 + ((k * 3) % 7), turnos_cliente_en_horario: esperas.length + sin,
+      en_meta: esperas.filter((e) => e <= 3600).length, esperas_seg: esperas, primera_respuesta_seg: esperas[0],
+      sin_respuesta: sin, seguimientos: k % 3 === 1 ? 1 : 0, termina_en: sin ? 'cliente' : k % 2 ? 'equipo' : 'cliente',
+    });
+    chatsInteracciones.push({ id, organizacion_id: ORG, canal: 'whatsapp', titulo: `WhatsApp con ${NOMBRES[(k * 5 + j * 3) % NOMBRES.length]}`, cliente_id: null, ocurrida_en: iso(desde) });
+  }
+});
+chats.sort((a, b) => String(b.desde).localeCompare(String(a.desde)));
+const medianaDe = (xs: number[]) => {
+  const o = [...xs].sort((a, b) => a - b);
+  return o.length ? Math.round((o[Math.floor((o.length - 1) / 2)] + o[Math.ceil((o.length - 1) / 2)]) / 2) : null;
+};
+/** Lo que devuelven las funciones de la base en la maqueta (supabase.rpc). */
+export const RPC: Record<string, unknown> = {
+  chat_ajustes_de: { zona: 'America/Argentina/Buenos_Aires', hora_desde: 9, hora_hasta: 19, dias: [1, 2, 3, 4, 5], meta_respuesta_min: 60, sin_respuesta_horas: 24, seguimiento_horas: 48 },
+  chat_resumen: Object.keys(ESPERAS).map((m) => {
+    const cs = chats.filter((c) => c.equipo_miembro_id === m);
+    const es = cs.flatMap((c) => c.esperas_seg as number[]).sort((a, b) => a - b);
+    const suma = (k: string) => cs.reduce((t, c) => t + (c[k] as number), 0);
+    return {
+      equipo_miembro_id: m, chats: cs.length, clientes: cs.length, mensajes_equipo: suma('mensajes_equipo'), mensajes_cliente: suma('mensajes_cliente'),
+      audios_equipo: 0, turnos_cliente: suma('turnos_cliente_en_horario'), turnos_en_horario: suma('turnos_cliente_en_horario'), respondidos: es.length,
+      en_meta: suma('en_meta'), sin_respuesta: suma('sin_respuesta'), respondidos_tarde: 0, seguimientos: suma('seguimientos'), iniciados_por_equipo: 2,
+      mediana_seg: medianaDe(es), p90_seg: es[Math.floor(es.length * 0.9)] ?? null,
+    };
+  }),
+};
+
 export const DATOS: Record<string, Fila[]> = {
+  interaccion_chat_metricas: chats,
+  interacciones: chatsInteracciones,
   organizaciones: [{ id: ORG, nombre: 'Empresa Demo', plan: 'eminent', logo_url: null, monedas: ['USD'] }, ...otrasEmpresas],
   avisos: [{ id: 'av-1', usuario_id: PERFIL.id, titulo: 'Firmaron un documento', cuerpo: 'Contrato de Valentina Castro', url: '/portal/firmas', leido_en: null, creado_en: iso(hoy - 2 * 3600_000) }],
   asuntos: [{ id: 'as-1', organizacion_id: ORG, estado: 'espera_cliente' }],
