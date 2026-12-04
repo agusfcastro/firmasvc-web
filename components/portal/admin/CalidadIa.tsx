@@ -17,6 +17,7 @@ import {
   type CasoIa,
   type FormularioEsperado,
 } from './casosIa';
+import { avisar } from '../avisar';
 
 /**
  * Administración › Calidad de la IA (migraciones 0074 y 0075). Las corridas
@@ -121,7 +122,6 @@ export const CalidadIa: React.FC = () => {
   const [abierta, setAbierta] = useState<Corrida | null>(null);
   const [pendientes, setPendientes] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
 
   async function cargar() {
     if (!supabase) return;
@@ -160,7 +160,7 @@ export const CalidadIa: React.FC = () => {
         empresa={abierta.organizacion_id ? empresas[abierta.organizacion_id] ?? 'Empresa' : 'Sin empresa'}
         alVolver={(m) => {
           setAbierta(null);
-          setOk(m ?? null);
+          if (m) avisar(m);
           void cargar();
         }}
       />
@@ -169,7 +169,6 @@ export const CalidadIa: React.FC = () => {
   return (
     <div className="space-y-8">
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       <section className="space-y-3">
         <h2 className="h3">Aprobadas sin cambios</h2>

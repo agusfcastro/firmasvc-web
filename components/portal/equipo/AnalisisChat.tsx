@@ -17,6 +17,7 @@ import {
   type HallazgoChat,
 } from './analisisChatDatos';
 import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
 /**
  * Informe del análisis de un chat de WhatsApp (migración 0083).
@@ -50,7 +51,6 @@ export const AnalisisChat: React.FC<{
   const [datos, setDatos] = useState<AnalisisChatCompleto | null>(null);
   const [catalogo, setCatalogo] = useState<Map<string, CodigoCatalogoChat>>(new Map());
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [descartando, setDescartando] = useState<{ codigo: string; motivo: string } | null>(null);
   const [motivoLegal, setMotivoLegal] = useState<string | null>(null);
@@ -75,13 +75,12 @@ export const AnalisisChat: React.FC<{
   async function correr(accion: () => PromiseLike<{ error: { message: string } | null }>, mensaje: string, volver = false) {
     setOcupado(true);
     setError(null);
-    setOk(null);
     const { error: e } = await accion();
     setOcupado(false);
     if (e) return setError(mensajeAmable(e));
     alCambiar();
     if (volver) return alVolver(mensaje);
-    setOk(mensaje);
+    avisar(mensaje);
     setDescartando(null);
     setMotivoLegal(null);
     await cargar();
@@ -195,7 +194,6 @@ export const AnalisisChat: React.FC<{
         }
       />
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {comoFirma && enRevision && (
         <Aviso tipo="info">

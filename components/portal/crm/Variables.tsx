@@ -9,6 +9,7 @@ import { CampoVariable } from './variablesPropias';
 import { TIPO_VARIABLE, type AmbitoVariable, type TipoVariable, type VariablePropia } from './tipos';
 import { mensajeAmable } from '../errores';
 import { Selector } from '../campos';
+import { avisar } from '../avisar';
 
 /**
  * Variables propias de la empresa para los contratos modelo, además de las
@@ -51,7 +52,6 @@ export const Variables: React.FC<{ orgId: string; orgNombre: string; puedeGestio
   const [valores, setValores] = useState<Record<string, unknown>>({});
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const soloLectura = Boolean(useVistaPrevia()) || !puedeGestionar;
 
@@ -77,7 +77,6 @@ export const Variables: React.FC<{ orgId: string; orgNombre: string; puedeGestio
     if (!supabase) return;
     setGuardando(true);
     setError(null);
-    setOk(null);
     const cargados = delNegocio.filter((v) => valores[v.clave] !== null && valores[v.clave] !== undefined);
     const vacios = delNegocio.filter((v) => !cargados.includes(v)).map((v) => v.clave);
     const r1 = cargados.length
@@ -87,7 +86,7 @@ export const Variables: React.FC<{ orgId: string; orgNombre: string; puedeGestio
     setGuardando(false);
     const err = r1.error || r2.error;
     if (err) return setError(mensajeAmable(err));
-    setOk('Datos de la empresa guardados. Los contratos nuevos ya salen con estos valores.');
+    avisar('Datos de la empresa guardados. Los contratos nuevos ya salen con estos valores.');
   }
 
   async function guardarDefinicion(e: React.FormEvent) {
@@ -105,7 +104,6 @@ export const Variables: React.FC<{ orgId: string; orgNombre: string; puedeGestio
 
     setGuardando(true);
     setError(null);
-    setOk(null);
     const datos = {
       etiqueta,
       ayuda: borrador.ayuda.trim() || null,
@@ -122,7 +120,7 @@ export const Variables: React.FC<{ orgId: string; orgNombre: string; puedeGestio
       if (/variable_de_sistema|check/i.test(err.message)) return setError(`{{${clave}}} es una variable del sistema o no es una clave válida. Elegí otra.`);
       return setError(mensajeAmable(err));
     }
-    setOk(borrador.id ? 'Variable actualizada.' : `Listo. Usala en el Word como {{${clave}}}.`);
+    avisar(borrador.id ? 'Variable actualizada.' : `Listo. Usala en el Word como {{${clave}}}.`);
     setBorrador(null);
     void cargar();
   }
@@ -151,7 +149,6 @@ export const Variables: React.FC<{ orgId: string; orgNombre: string; puedeGestio
       />
       <div className="wrap py-10 desk:py-12 flex flex-col gap-8">
         {error && <Aviso tipo="error">{error}</Aviso>}
-        {ok && <Aviso tipo="ok">{ok}</Aviso>}
         {!puedeGestionar && <Aviso tipo="info">Las variables las define el titular de la empresa.</Aviso>}
 
         {borrador && (

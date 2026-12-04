@@ -27,6 +27,7 @@ import {
   type TipoCampo,
   type ValorRespuesta,
 } from './tipos';
+import { avisar } from '../avisar';
 
 /**
  * Reportes por rol, diarios o semanales. Cada persona manda el suyo y lo
@@ -53,7 +54,6 @@ export const Reportes: React.FC<{ base: BaseEquipo }> = ({ base }) => {
   const [fecha, setFecha] = useState(hoy());
   const [abierta, setAbierta] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
 
   async function cargar() {
     if (!supabase) return;
@@ -87,7 +87,6 @@ export const Reportes: React.FC<{ base: BaseEquipo }> = ({ base }) => {
   return (
     <div className="flex flex-col gap-10">
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {yo && (
         <section className="flex flex-col gap-4">
@@ -104,7 +103,7 @@ export const Reportes: React.FC<{ base: BaseEquipo }> = ({ base }) => {
                 soloLectura={soloLectura}
                 respuestas={respuestas}
                 alGuardar={(m) => {
-                  setOk(m);
+                  avisar(m);
                   void cargar();
                 }}
               />
@@ -199,7 +198,7 @@ export const Reportes: React.FC<{ base: BaseEquipo }> = ({ base }) => {
         </section>
       )}
 
-      {lidera && <ArmarReportes base={base} alAviso={setOk} alError={setError} />}
+      {lidera && <ArmarReportes base={base} alAviso={avisar} alError={setError} />}
 
       {!yo && !lidera && <p className="text-piedra text-[14px]">Cuando estés en el equipo de la empresa, acá vas a mandar tu reporte.</p>}
     </div>

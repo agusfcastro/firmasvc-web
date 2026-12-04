@@ -8,6 +8,7 @@ import { fechaCorta, type Documento, type Organizacion } from '../tipos';
 import type { Pregunta, Seccion, TipoPregunta } from '../pedidos/formulario';
 import { TIPOS_PREGUNTA, claveNueva, clavePregunta, rutaModeloPropio, seccionPersona, seccionesSeguras, type ModeloPropio } from '../pedidos/propio';
 import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
 import { mensajeAmable } from '../errores';
 /**
@@ -133,7 +134,6 @@ export const Formularios: React.FC = () => {
   const [docs, setDocs] = useState<Documento[]>([]);
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [quitada, setQuitada] = useState<{ seccion: Borrador['secciones'][number]; indice: number } | null>(null);
   useEffect(() => {
     if (!borrador) setQuitada(null);
@@ -161,7 +161,6 @@ export const Formularios: React.FC = () => {
   function abrir(b: Borrador) {
     setBorrador(b);
     setError(null);
-    setOk(null);
     requestAnimationFrame(() => formulario.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
@@ -209,7 +208,6 @@ export const Formularios: React.FC = () => {
     e.preventDefault();
     if (!supabase || !borrador) return;
     setError(null);
-    setOk(null);
     if (!borrador.organizacion_id) return setError('Elegí la empresa.');
     if (borrador.titulo.trim().length < 3) return setError('Poné el nombre del contrato, por ejemplo «Contrato de marketing».');
     if (borrador.persona.trim().length < 2) return setError('Decinos cómo se nombra a la otra parte, por ejemplo «prestador».');
@@ -230,7 +228,7 @@ export const Formularios: React.FC = () => {
       : await supabase.from('modelos_contrato').insert({ ...datos, organizacion_id: borrador.organizacion_id });
     setGuardando(false);
     if (err) return setError(mensajeAmable(err));
-    setOk(borrador.id ? 'Formulario actualizado. Los pedidos ya enviados quedan como estaban.' : 'Formulario creado. El cliente ya lo ve en Documentos › Contratos con tu equipo.');
+    avisar(borrador.id ? 'Formulario actualizado. Los pedidos ya enviados quedan como estaban.' : 'Formulario creado. El cliente ya lo ve en Documentos › Contratos con tu equipo.');
     setBorrador(null);
     void cargar();
   }
@@ -238,7 +236,6 @@ export const Formularios: React.FC = () => {
   async function alternar(m: ModeloPropio) {
     if (!supabase) return;
     setError(null);
-    setOk(null);
     const { error: err } = await supabase.from('modelos_contrato').update({ activo: !m.activo }).eq('id', m.id);
     if (err) return setError(mensajeAmable(err));
     void cargar();
@@ -247,12 +244,11 @@ export const Formularios: React.FC = () => {
   async function borrar(m: ModeloPropio) {
     if (!supabase || !(await confirmar({ titulo: `¿Eliminar el formulario «${m.titulo}»?`, accion: 'Eliminar' }))) return;
     setError(null);
-    setOk(null);
     const { error: err } = await supabase.from('modelos_contrato').delete().eq('id', m.id);
     // Con pedidos hechos no se borra: se oculta, para que esos pedidos conserven su formulario.
     if (err) return setError(err.code === '23503' ? 'Este formulario ya tiene pedidos, así que no se puede eliminar. Ocultalo y el cliente deja de verlo.' : err.message);
     if (borrador?.id === m.id) setBorrador(null);
-    setOk('Formulario eliminado.');
+    avisar('Formulario eliminado.');
     void cargar();
   }
 
@@ -267,7 +263,6 @@ export const Formularios: React.FC = () => {
         con las respuestas.
       </p>
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {borrador ? (
         <form ref={formulario} onSubmit={guardar} className="bg-marfil-oscuro p-6 desk:p-8 space-y-6 max-w-[860px]" style={{ scrollMarginTop: 120 }}>

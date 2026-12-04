@@ -18,6 +18,7 @@ import {
   type AnalisisCompleto,
   type CodigoCatalogo,
 } from './analisis';
+import { avisar } from '../avisar';
 
 /**
  * Informe del análisis de una llamada de venta (migración 0067).
@@ -57,7 +58,6 @@ export const AnalisisLlamada: React.FC<{
   const [datos, setDatos] = useState<AnalisisCompleto | null>(null);
   const [catalogo, setCatalogo] = useState<Map<string, CodigoCatalogo>>(new Map());
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [descartando, setDescartando] = useState<{ codigo: string; motivo: string } | null>(null);
   const [motivoAnalisis, setMotivoAnalisis] = useState<string | null>(null);
@@ -84,7 +84,6 @@ export const AnalisisLlamada: React.FC<{
   async function correr(accion: () => PromiseLike<{ error: { message: string } | null }>, mensaje: string, volver = false) {
     setOcupado(true);
     setError(null);
-    setOk(null);
     const { error: e } = await accion();
     setOcupado(false);
     if (e) {
@@ -93,7 +92,7 @@ export const AnalisisLlamada: React.FC<{
     }
     alCambiar();
     if (volver) return alVolver(mensaje);
-    setOk(mensaje);
+    avisar(mensaje);
     setDescartando(null);
     setMotivoAnalisis(null);
     await cargar();
@@ -196,7 +195,6 @@ export const AnalisisLlamada: React.FC<{
         }
       />
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {comoFirma && enRevision && (
         <Aviso tipo="info">

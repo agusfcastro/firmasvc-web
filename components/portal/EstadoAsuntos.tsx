@@ -50,6 +50,7 @@ import {
 import { mensajeAmable } from './errores';
 import { claseBotonHero } from '../Button';
 import { confirmar } from './confirmar';
+import { avisar } from './avisar';
 
 /**
  * Estado de asuntos en /portal/asuntos y /portal/asuntos/:id.
@@ -112,7 +113,6 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [clientesCrm, setClientesCrm] = useState<ClienteCrm[]>([]);
   const [nombresCliente, setNombresCliente] = useState<Record<string, string>>({});
   // Quien entra solo por su cartera ve los asuntos de sus clientes, pero no abre asuntos nuevos.
@@ -171,7 +171,6 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
   const cerrados = visibles.filter((a) => a.estado === 'finalizado');
 
   function nuevo() {
-    setOk(null);
     setError(null);
     setBorrador({
       organizacion_id: esFirma ? filtro || orgs[0]?.id || '' : orgPropia ?? '',
@@ -281,7 +280,7 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
     }
     setGuardando(false);
     setBorrador(null);
-    setOk([nota, ...avisos].join(' '));
+    avisar([nota, ...avisos].join(' '));
     void cargar();
   }
 
@@ -316,7 +315,6 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
 
       <div className="wrap py-10 desk:py-14 flex flex-col gap-8">
         {error && <Aviso tipo="error">{error}</Aviso>}
-        {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
         {borrador && (
           <form onSubmit={crear} className="bg-white border border-tinta/15 p-6 desk:p-8 flex flex-col gap-5 max-w-[820px]">
@@ -595,7 +593,6 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
   const [clientesEmpresa, setClientesEmpresa] = useState<ClienteCrm[]>([]);
   const [ocupado, setOcupado] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
 
   const conocerAutores = useCallback(async (ids: (string | null)[]) => {
     if (!supabase) return;
@@ -685,7 +682,6 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
 
   function cambiarPestana(p: PestanaAsunto) {
     setPestana(p);
-    setOk(null);
     setError(null);
     const url = new URL(window.location.href);
     if (p === 'chat') url.searchParams.delete('pestana');
@@ -748,7 +744,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
     }
     setOcupado('');
     setEdicion(null);
-    setOk(abrirCaso ? 'Datos guardados. Se abrió el caso de conflicto y ya cuenta en los indicadores.' : 'Datos del asunto guardados.');
+    avisar(abrirCaso ? 'Datos guardados. Se abrió el caso de conflicto y ya cuenta en los indicadores.' : 'Datos del asunto guardados.');
     void cargar();
   }
 
@@ -829,7 +825,6 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
             alCambiar={cambiarPestana}
           />
           {error && <Aviso tipo="error">{error}</Aviso>}
-          {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
           {pestana === 'chat' && (
             <Chat
@@ -845,7 +840,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
             />
           )}
           {pestana === 'bitacora' && (
-            <Bitacora asunto={asunto} novedades={novedades} esFirma={esFirma} soloLectura={soloLectura} nombreDe={nombreDe} alCambiar={(t) => { setOk(t); void cargar(); }} alError={setError} />
+            <Bitacora asunto={asunto} novedades={novedades} esFirma={esFirma} soloLectura={soloLectura} nombreDe={nombreDe} alCambiar={(t) => { avisar(t); void cargar(); }} alError={setError} />
           )}
           {pestana === 'documentos' && (
             <Documentos
@@ -856,7 +851,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
               miId={perfil.id}
               nombreDe={nombreDe}
               conocerAutores={conocerAutores}
-              alCambiar={(t) => { setOk(t); void cargar(); }}
+              alCambiar={(t) => { avisar(t); void cargar(); }}
               alError={setError}
             />
           )}

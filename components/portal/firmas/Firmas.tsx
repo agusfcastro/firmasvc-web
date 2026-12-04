@@ -27,6 +27,7 @@ import {
 } from './api';
 import { claseBotonHero } from '../../Button';
 import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
 /**
  * Firma electrónica propia de FIRMA, dentro del portal.
@@ -724,7 +725,6 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
   const [cadena, setCadena] = useState<boolean | null>(null);
   const [enlaces, setEnlaces] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [anulando, setAnulando] = useState(false);
   const [motivo, setMotivo] = useState('');
@@ -776,11 +776,10 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
   async function accion(clave: string, cuerpo: Record<string, unknown>, exito: string, ruta?: string) {
     setOcupado(clave);
     setError(null);
-    setOk(null);
     const r = await llamarSobres(cuerpo, ruta);
     setOcupado(null);
     if (!r.ok) return setError(r.error);
-    setOk(exito);
+    avisar(exito);
     setVersion((v) => v + 1);
   }
 
@@ -789,12 +788,11 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
     if (!sobre) return;
     setOcupado('extender');
     setError(null);
-    setOk(null);
     const r = await llamarSobres<{ vence_en: string; avisados: number; aviso?: string }>({ accion: 'extender', sobre_id: sobre.id, dias: diasExtra });
     setOcupado(null);
     if (!r.ok) return setError(r.error);
     const { vence_en, avisados, aviso } = r.datos;
-    setOk(aviso ?? `Listo, ahora vence el ${fechaHora(vence_en)}.${avisados ? ` Le avisamos por mail a ${avisados === 1 ? 'quien falta firmar' : 'quienes faltan firmar'}.` : ''}`);
+    avisar(aviso ?? `Listo, ahora vence el ${fechaHora(vence_en)}.${avisados ? ` Le avisamos por mail a ${avisados === 1 ? 'quien falta firmar' : 'quienes faltan firmar'}.` : ''}`);
     setExtendiendo(false);
     setVersion((v) => v + 1);
   }
@@ -806,7 +804,6 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
     if (!(await confirmar({ titulo: `¿Eliminar «${sobre.titulo}»?`, detalle: `Se borran el documento, los firmantes y el registro de eventos.${firmado} Usalo solo para envíos de prueba. No se puede deshacer.`, accion: 'Eliminar el envío' }))) return;
     setOcupado('eliminar');
     setError(null);
-    setOk(null);
     const r = await llamarSobres({ accion: 'eliminar', sobre_id: sobre.id });
     setOcupado(null);
     if (!r.ok) return setError(r.error);
@@ -816,14 +813,13 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
   async function corregirEmail(f: Firmante) {
     setOcupado(`email-${f.id}`);
     setError(null);
-    setOk(null);
     const r = await llamarSobres<{ invitado: boolean; aviso?: string }>({ accion: 'corregir_email', firmante_id: f.id, email: nuevoEmail });
     setOcupado(null);
     if (!r.ok) return setError(r.error);
     setEditando(null);
     if (r.datos.aviso) setError(r.datos.aviso);
     else
-      setOk(
+      avisar(
         r.datos.invitado
           ? `Corregimos el mail de ${f.nombre} y le mandamos la invitación. El enlace anterior ya no funciona.`
           : `Corregimos el mail de ${f.nombre}. El enlace anterior ya no funciona${sobre?.entrega === 'enlace' ? ', copiá el nuevo' : ''}.`,
@@ -919,7 +915,6 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
             </Aviso>
           )}
           {error && <Aviso tipo="error">{error}</Aviso>}
-          {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
           <div className="flex flex-col gap-4">
             <h2 className="h3">{sobre.secuencial ? 'Firmantes, en orden' : 'Firmantes'}</h2>
