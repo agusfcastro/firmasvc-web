@@ -74,6 +74,10 @@ export interface IntegranteEquipo {
   email: string | null;
   usuario_id: string | null;
   activo: boolean;
+  /** Teléfono, para cruzar los chats cuando lleguen solos (0082). */
+  telefono?: string | null;
+  /** Cuándo se le avisó que sus chats con clientes se miden (0082). Sin aviso no se suben. */
+  chats_aviso_en?: string | null;
 }
 
 /** El rol de alguien del equipo como se muestra: el escrito a mano si es «otro» y lo tiene. */

@@ -4,7 +4,7 @@
  * Entiende los filtros que usa el portal (eq, neq, in, is, not, gte, lt…) y para el
  * resto devuelve todo. Escribir no hace nada.
  */
-import { DATOS, PERFIL } from './datos';
+import { DATOS, PERFIL, RPC } from './datos';
 
 type Fila = Record<string, any>;
 
@@ -134,7 +134,7 @@ const sesion = { user: { id: PERFIL.id, email: PERFIL.email }, access_token: 'ma
 
 export const supabase: any = {
   from: (t: string) => new Consulta(t),
-  rpc: async () => ({ data: null, error: null }),
+  rpc: async (nombre: string) => ({ data: RPC[nombre] ?? null, error: null }),
   auth: {
     getSession: async () => ({ data: { session: sesion } }),
     getUser: async () => ({ data: { user: sesion.user } }),

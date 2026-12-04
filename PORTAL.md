@@ -1311,3 +1311,33 @@ La 0076 deja un reporte y entre cuatro y cinco hitos para closer, setter, accoun
 2. En cada empresa, quien lidera entra a Equipo › Reportes y Objetivos y usa las plantillas de FIRMA de los roles de su equipo.
 
 Pruebas en `supabase/pruebas/equipo_objetivos_victorias.sql` y `scripts/pruebas/excel.mjs`.
+
+## Atención por WhatsApp
+
+Pestaña Atención de Equipo (`/portal/equipo/atencion`, `components/portal/equipo/Atencion.tsx`), migración 0082. Mide cómo le contesta el equipo de cada empresa a sus clientes por WhatsApp, sin IA. Un chat es una interacción más (`interacciones`, canal `whatsapp`), como una llamada de Fathom: el contenido va cifrado, se guarda 90 días y nadie lo lee desde el portal. Quedan solo las cifras, en `interaccion_chat_metricas`. Llamadas del CRM muestra solo las de canal `llamada`.
+
+**Cómo entran los chats.** Hoy, con la exportación de WhatsApp (Más › Exportar chat › Sin archivos). El .txt o el .zip se lee en el navegador (`equipo/chats.ts`, formatos de Android y de iPhone, en español o en inglés, con día/mes o mes/día). Quien sube elige la persona del equipo, dice quién es cada autor del chat (alguien del equipo, el cliente o «no contar»), con quién es el chat y la zona horaria del teléfono, y lo manda a `chat_registrar()`. Si no elige el cliente del CRM, la base lo busca por el nombre (`crm_nombre_normalizado`) o por el teléfono (`telefono_indice`) y lo ata solo si hay uno. Subir el mismo chat otra vez agrega solo los mensajes que no caen dentro de un tramo ya guardado: el contacto se reconoce por un HMAC (`contacto_indice`), sin guardar el nombre en claro. Por eso reintentar después de un corte no duplica nada. El archivo puede pesar hasta 50 MB y traer hasta 20.000 mensajes; más que eso es que se exportó con fotos y audios, y la pantalla lo dice antes de subir. Cuando se conecte el número de WhatsApp (fuente `whatsapp_cloud`) o Go High Level (`ghl`), el servidor llama a la misma función con la clave de servicio y se mide igual. Desde el portal solo entra `whatsapp_export`.
+
+**Quién.** Suben quien lidera el equipo (FIRMA, titular, área Operaciones) y la propia persona sus chats. Leen las reglas de `interacciones`: titular, CSM y FIRMA todo; closer y setter, lo suyo. Los ajustes los cambia quien lidera.
+
+**Borrar.** Un chat subido por error lo borran quien lidera y la propia persona (`chat_borrar`), con el ícono de la papelera en la lista o con «Deshacer» en el aviso que aparece apenas se sube. Se van el contenido y las cifras, y queda en la bitácora. Si después se vuelve a subir, entran todos sus mensajes.
+
+**Aviso.** Antes de subir chats de alguien, quien lidera marca que le avisó por escrito que sus chats con clientes se revisan para medir la atención (`equipo_chats_aviso`, columna `equipo_miembros.chats_aviso_en`, queda en la bitácora). Sin aviso, la base rechaza la subida. Quitarlo frena las subidas nuevas.
+
+**Cómo se mide** (`chat_medir`, lo calcula la base). Los mensajes seguidos de un mismo lado son un turno, salvo que pasen más horas que el umbral de seguimiento entre uno y otro.
+
+| Cifra | Qué es |
+| --- | --- |
+| Respuesta típica | Mediana de la espera desde el primer mensaje de un turno del cliente hasta el primer mensaje del equipo que le sigue. Cuentan solo los turnos que llegaron en el horario de atención. `chat_resumen` la calcula con todas las esperas del período (`esperas_seg`), no promediando medianas. |
+| Las más lentas | El percentil 90 de esas esperas. |
+| En meta | Turnos del cliente en horario contestados dentro de la meta, sobre todos los turnos en horario (los que nadie contestó cuentan como fuera de meta). |
+| Sin respuesta | Turnos del cliente que nadie contestó y ya llevan más horas que el umbral. |
+| Seguimiento | El equipo vuelve a escribir después de un silencio del cliente más largo que el umbral de seguimiento. |
+
+Ajustes por empresa en `chat_ajustes`: zona, horario y días de atención, meta en minutos, horas para «sin respuesta» y para «seguimiento». Por defecto Argentina, de lunes a viernes de 9 a 19, meta de 60 minutos, 24 y 48 horas. Guardarlos vuelve a medir los chats que todavía tienen el contenido.
+
+No se mide a qué hora trabaja cada persona ni cuándo está conectada. El horario es el de atención de la empresa a sus clientes. Es el mismo criterio que usan los reportes de la 0076, porque puede servir de prueba de una relación laboral.
+
+La ficha de cada persona muestra sus cifras de los últimos 30 días y si se le avisó (`AtencionPersona`). Pruebas en `supabase/pruebas/chats_whatsapp.sql` y `scripts/pruebas/chats.mjs`. La maqueta abre la pantalla con `?ruta=/portal/equipo/atencion`.
+
+**Lo que falta.** El análisis con Claude del tono y la calidad de la atención (libro de códigos, aprobación de FIRMA antes de que lo vea la empresa, como las llamadas), la conexión del número (Meta Cloud API) y la lectura de las conversaciones de Go High Level. `equipo_miembros.telefono` ya existe para cruzar los chats que lleguen solos con cada persona.

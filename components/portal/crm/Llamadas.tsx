@@ -169,6 +169,7 @@ export const Llamadas: React.FC<{ orgId: string; orgNombre: string; puedeGestion
         .from('interacciones')
         .select('id, cliente_id, equipo_miembro_id, titulo, ocurrida_en, duracion_seg')
         .eq('organizacion_id', orgId)
+        .eq('canal', 'llamada')
         .gte('ocurrida_en', desde)
         .order('ocurrida_en', { ascending: false })
         .limit(2000),
