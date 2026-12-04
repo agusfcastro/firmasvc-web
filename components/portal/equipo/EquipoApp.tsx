@@ -4,6 +4,7 @@ import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { navegar } from '../navegacion';
 import { Aviso, Encabezado, Enlace, Marco, NavegacionDePagina, Pestanas, claseInput } from '../ui';
+import { Selector } from '../campos';
 import { useVistaPrevia } from '../vistaPrevia';
 import { mensajeAmable } from '../errores';
 import type { Organizacion, Perfil } from '../tipos';
@@ -195,13 +196,13 @@ export const EquipoApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | 
     esAdmin && orgs.length > 1 ? (
       <label className="flex flex-col gap-2 max-w-[420px]">
         <span className="text-[12.5px] font-medium text-piedra">Cliente de FIRMA</span>
-        <select className={claseInput} value={orgId ?? ''} onChange={(e) => setOrgId(e.target.value)}>
+        <Selector className={claseInput} value={orgId ?? ''} onChange={(e) => setOrgId(e.target.value)}>
           {orgs.map((o) => (
             <option key={o.id} value={o.id}>
               {o.nombre}
             </option>
           ))}
-        </select>
+        </Selector>
       </label>
     ) : null;
 
