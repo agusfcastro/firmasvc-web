@@ -121,7 +121,7 @@ export const Fichas: React.FC = () => {
 const Dato: React.FC<{ titulo: string; children: React.ReactNode }> = ({ titulo, children }) => (
   <div className="grid grid-cols-1 tab:grid-cols-[200px_1fr] gap-1 tab:gap-4 py-2 border-b border-separador last:border-b-0 text-[14px]">
     <span className="text-piedra">{titulo}</span>
-    <span className="min-w-0 break-words">{children || <span className="text-piedra">·</span>}</span>
+    <span className="min-w-0 break-words">{children || <span className="text-piedra">Sin respuesta</span>}</span>
   </div>
 );
 
@@ -174,7 +174,7 @@ const Detalle: React.FC<{ org: Org; ficha: Ficha | undefined; volver: () => void
         <Aviso>El titular todavía no empezó la ficha.</Aviso>
       ) : (
         <>
-          {ficha.estado === 'borrador' && <Aviso>El titular la está completando. Lo que ves es el borrador{ficha.nota_firma ? `, con tu nota: «${ficha.nota_firma}»` : ''}.</Aviso>}
+          {ficha.estado === 'borrador' && <Aviso>El titular la está completando. Lo que ves es el borrador{ficha.nota_firma ? `, con tu nota: «${ficha.nota_firma.replace(/[.\s]+$/, '')}»` : ''}.</Aviso>}
 
           <Bloque titulo="Empresa y sociedad">
             <Dato titulo="Nombre">{e.nombre_comercial}</Dato>
