@@ -16,7 +16,7 @@ const formatter = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: 2,
 });
 
-const RULE = '1px solid rgba(27,31,27,0.15)';
+const RULE = '1px solid color-mix(in srgb, var(--color-tinta) 15%, transparent)';
 
 function getValueNow(): number {
   const elapsedSeconds = Math.max(0, (Date.now() - ANCHOR_DATE_MS) / 1000);
@@ -35,13 +35,10 @@ export const Counter: React.FC = () => {
   // para no sobrecargar la lectura pero sí comunicar "está vivo".
   const [whole, cents] = formatter.format(value).split(',');
 
-  return (
-    <div
-      className="mt-6 w-full max-w-[720px] mx-auto flex flex-col items-center gap-3 pt-6 text-center"
-      style={{ borderTop: RULE }}
-    >
+  const cifra = (
+    <>
       <span
-        className="font-heading font-black text-bosque leading-none tracking-tight tabular-nums whitespace-nowrap"
+        className="font-heading font-extrabold text-tinta leading-none tracking-[-0.04em] tabular-nums whitespace-nowrap"
         style={{ fontSize: 'clamp(34px, 5.5vw, 60px)' }}
         aria-label={`${formatter.format(value)} dólares asegurados para clientes`}
       >
@@ -50,6 +47,15 @@ export const Counter: React.FC = () => {
         <span className="text-[0.55em] opacity-70">,{cents}</span>
       </span>
       <span className="eyebrow stat-label text-piedra">Dólares asegurados para clientes</span>
+    </>
+  );
+
+  return (
+    <div
+      className="mt-6 w-full max-w-[720px] mx-auto flex flex-col items-center gap-3 pt-6 text-center"
+      style={{ borderTop: RULE }}
+    >
+      {cifra}
     </div>
   );
 };

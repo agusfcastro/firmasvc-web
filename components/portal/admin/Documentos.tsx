@@ -3,10 +3,18 @@ import { Plus, Upload } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Etiqueta, Interruptor, Pestanas, claseInput } from '../ui';
+import { Selector, Fecha } from '../campos';
 import { avisarPorMail } from '../asuntos';
-import { BUCKET_DOCUMENTOS, EXTENSIONES_ACEPTADAS, FORMATOS, SECCIONES, TAMANO_MAXIMO, descargarArchivo, extension, formatoDe, tamano } from '../descargas';
+import { BUCKET_DOCUMENTOS, EXTENSIONES_ACEPTADAS, FORMATOS, SECCIONES, TAMANO_MAXIMO, descargarArchivo, extension, formatoDe, liberarModeloContrato, tamano, vencimientoContrato } from '../descargas';
+import { MODELOS, type ClaveModelo } from '../pedidos/modelos';
+import { seccionPersona, type ModeloPropio } from '../pedidos/propio';
+import { CARGOS_ESTANDAR, ROLES_ELEGIBLES, ROL_COMERCIAL, cargoNormal, rolDe, type IntegranteEquipo, type RolComercial } from '../crm/tipos';
 import { fechaCorta, type Area, type Documento, type Organizacion, type SeccionDocumento } from '../tipos';
+import { confirmar } from '../confirmar';
+import { avisar as mostrarAviso } from '../avisar';
 
+import { mensajeAmable } from '../errores';
+import { claseBotonHero } from '../../Button';
 type Filtro = 'todas' | SeccionDocumento;
 type Contenido = 'archivo' | 'enlace';
 
@@ -20,18 +28,47 @@ interface Borrador {
   areas: string[];
   contenido: Contenido;
   url: string;
-  orden: number;
   activo: boolean;
   /** Protocolos y formación: los ven también closers y setters */
   es_protocolo: boolean;
+  /** Contrato modelo de closer o setter de la empresa (0063). Solo en Contratos con tu equipo y para un cliente. */
+  modelo_contrato: '' | ClaveModelo;
+  /**
+   * Contrato modelo de otro rol (0068): el id de un formulario propio de la empresa, o MODELO_NUEVO
+   * para crearlo al guardar con el nombre de modelo_titulo. Vacío si no lo es.
+   */
+  modelo_propio: string;
+  modelo_titulo: string;
+  /** Persona del equipo a la que corresponde el contrato (0068). Solo en Contratos con tu equipo y para un cliente. */
+  equipo_miembro_id: string;
+  /** Fecha en que termina ese contrato, AAAA-MM-DD. */
+  contrato_vence_el: string;
+  /** Con OTRA_PERSONA: el nombre y el rol de alguien que todavía no está en el equipo. No necesita cuenta en el portal. */
+  persona_nombre: string;
+  persona_rol: RolComercial;
+  /** Con el rol «otro»: el rol escrito a mano. */
+  persona_cargo: string;
 }
+
+/** Valor del desplegable para escribir a mano a alguien que no está en el equipo. Se suma al guardar. */
+const OTRA_PERSONA = 'otra';
+
+/** Valor del desplegable para un contrato modelo que todavía no tiene formulario. Se crea al guardar. */
+const MODELO_NUEVO = 'nuevo';
 
 /** Los contratos con el equipo arrancan reservados al titular y a Dirección. */
 const areasPorDefecto = (s: SeccionDocumento): string[] => (s === 'equipo' ? ['direccion'] : []);
 
-const ORDEN_SECCION: Record<SeccionDocumento, number> = { servicio: 0, equipo: 1, otros: 2 };
+/** Un documento se ata a una persona si es de un cliente, va en Contratos con tu equipo y no es el modelo ni un protocolo. */
+const puedeAtar = (b: Borrador): boolean => b.seccion === 'equipo' && Boolean(b.organizacion_id) && !b.modelo_contrato && !b.modelo_propio && !b.es_protocolo;
 
-const claseEtiqueta = 'block text-[11px] font-medium uppercase tracking-[0.16em] text-piedra mb-2';
+/** Filtro por empresa: todas, las de un cliente, o los documentos que ven todos los clientes. */
+const GENERALES = 'generales';
+
+/** La empresa con la que se abre la pantalla, cuando se llega desde Administración › Clientes (?empresa=). */
+const empresaInicial = (): string => new URLSearchParams(window.location.search).get('empresa') || 'todas';
+
+const claseEtiqueta = 'block text-[12.5px] font-medium text-piedra mb-2';
 const claseLink = 'underline underline-offset-4 hover:text-bosque';
 
 export const Documentos: React.FC = () => {
@@ -39,23 +76,32 @@ export const Documentos: React.FC = () => {
   const [orgs, setOrgs] = useState<Organizacion[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
   const [filtro, setFiltro] = useState<Filtro>('todas');
+  const [filtroOrg, setFiltroOrg] = useState(empresaInicial);
+  const [busqueda, setBusqueda] = useState('');
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [areasTocadas, setAreasTocadas] = useState(false);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   // Aviso por mail de un documento nuevo de una empresa. Se propone siempre y se puede destildar.
   const [avisar, setAvisar] = useState(true);
   const formulario = useRef<HTMLFormElement>(null);
+  // Equipo de todas las empresas, para atar un contrato a su persona y nombrarla en la lista.
+  const [equipo, setEquipo] = useState<IntegranteEquipo[]>([]);
+  // Formularios propios de cada empresa (Administración › Formularios): un documento puede ser el contrato modelo de uno.
+  const [propios, setPropios] = useState<ModeloPropio[]>([]);
 
   async function cargar() {
     if (!supabase) return;
-    const [d, o, a] = await Promise.all([
-      supabase.from('documentos').select('*').order('orden').order('titulo'),
+    const [d, o, a, eq, mp] = await Promise.all([
+      supabase.from('documentos').select('*').order('actualizado_en', { ascending: false }),
       supabase.from('organizaciones').select('*').order('nombre'),
       supabase.from('areas').select('*').order('orden'),
+      supabase.from('equipo_miembros').select('*').order('nombre'),
+      supabase.from('modelos_contrato').select('*').order('titulo'),
     ]);
+    setPropios((mp.data as ModeloPropio[]) ?? []);
+    setEquipo((eq.data as IntegranteEquipo[]) ?? []);
     if (d.error) setError(`${d.error.message}. Revisá que la migración 0005_documentos.sql esté corrida en Supabase.`);
     setLista((d.data as Documento[]) ?? []);
     setOrgs((o.data as Organizacion[]) ?? []);
@@ -66,18 +112,27 @@ export const Documentos: React.FC = () => {
     void cargar();
   }, []);
 
+  const personaDe = (id: string) => {
+    const m = equipo.find((x) => x.id === id);
+    return m ? `${m.nombre} · ${rolDe(m)}` : 'Persona del equipo';
+  };
+
   const original = borrador?.id ? (lista.find((x) => x.id === borrador.id) ?? null) : null;
-  const filtrados = (filtro === 'todas' ? lista : lista.filter((d) => d.seccion === filtro))
-    .slice()
-    .sort((a, b) => ORDEN_SECCION[a.seccion] - ORDEN_SECCION[b.seccion] || a.orden - b.orden || a.titulo.localeCompare(b.titulo, 'es'));
-  const cuenta = (s: SeccionDocumento) => lista.filter((d) => d.seccion === s).length;
+  // La empresa y la búsqueda se aplican primero, así las pestañas cuentan lo que se está viendo. Llegan con lo más nuevo arriba.
+  const q = busqueda.trim().toLowerCase();
+  const deLaEmpresa = lista.filter((d) => {
+    if (filtroOrg === GENERALES ? d.organizacion_id !== null : filtroOrg !== 'todas' && d.organizacion_id !== filtroOrg) return false;
+    return !q || d.titulo.toLowerCase().includes(q) || (d.archivo_nombre ?? '').toLowerCase().includes(q) || (d.equipo_miembro_id ? personaDe(d.equipo_miembro_id).toLowerCase().includes(q) : false);
+  });
+  const filtrados = filtro === 'todas' ? deLaEmpresa : deLaEmpresa.filter((d) => d.seccion === filtro);
+  const cuenta = (s: SeccionDocumento) => deLaEmpresa.filter((d) => d.seccion === s).length;
+  const hayFiltros = filtroOrg !== 'todas' || Boolean(q) || filtro !== 'todas';
 
   function abrir(b: Borrador) {
     setBorrador(b);
     setArchivo(null);
     setAreasTocadas(Boolean(b.id));
     setError(null);
-    setOk(null);
     requestAnimationFrame(() => formulario.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
@@ -88,13 +143,21 @@ export const Documentos: React.FC = () => {
       titulo: '',
       descripcion: '',
       version: '',
-      organizacion_id: null,
+      // Con una empresa filtrada, el documento nuevo arranca siendo de ella.
+      organizacion_id: filtroOrg !== 'todas' && filtroOrg !== GENERALES ? filtroOrg : null,
       areas: areasPorDefecto(seccion),
       contenido: 'archivo',
       url: '',
-      orden: cuenta(seccion) + 1,
       activo: true,
       es_protocolo: false,
+      modelo_contrato: '',
+      modelo_propio: '',
+      modelo_titulo: '',
+      equipo_miembro_id: '',
+      contrato_vence_el: '',
+      persona_nombre: '',
+      persona_rol: 'otro',
+      persona_cargo: '',
     });
   }
 
@@ -109,9 +172,16 @@ export const Documentos: React.FC = () => {
       areas: d.areas ?? [],
       contenido: d.url ? 'enlace' : 'archivo',
       url: d.url ?? '',
-      orden: d.orden,
       activo: d.activo,
       es_protocolo: Boolean(d.es_protocolo),
+      modelo_contrato: d.modelo_contrato ?? '',
+      modelo_propio: propios.find((m) => m.documento_id === d.id)?.id ?? '',
+      modelo_titulo: '',
+      equipo_miembro_id: d.equipo_miembro_id ?? '',
+      contrato_vence_el: d.contrato_vence_el ?? '',
+      persona_nombre: '',
+      persona_rol: 'otro',
+      persona_cargo: '',
     });
   }
 
@@ -122,7 +192,7 @@ export const Documentos: React.FC = () => {
 
   function cambiarSeccion(s: SeccionDocumento) {
     if (!borrador) return;
-    setBorrador({ ...borrador, seccion: s, areas: areasTocadas ? borrador.areas : areasPorDefecto(s), orden: borrador.id ? borrador.orden : cuenta(s) + 1 });
+    setBorrador({ ...borrador, seccion: s, areas: areasTocadas ? borrador.areas : areasPorDefecto(s) });
   }
 
   function alternarArea(clave: string) {
@@ -153,13 +223,45 @@ export const Documentos: React.FC = () => {
     e.preventDefault();
     if (!supabase || !borrador) return;
     setError(null);
-    setOk(null);
     const conArchivo = borrador.contenido === 'archivo';
     const url = borrador.url.trim();
     if (!borrador.titulo.trim()) return setError('Poné un título.');
     if (!conArchivo && !/^(https:\/\/|\/[^/])/.test(url)) return setError('El enlace tiene que empezar con https:// o ser una ruta del sitio, como /protocolo-llamadas.');
     if (conArchivo && !archivo && !original?.archivo_ruta) return setError('Elegí el archivo que vas a subir.');
+    // El contrato modelo es de un cliente y vive en Contratos con tu equipo.
+    const modeloContrato = borrador.seccion === 'equipo' && borrador.organizacion_id && borrador.modelo_contrato ? borrador.modelo_contrato : null;
+    // El contrato de una persona: de un cliente, en Contratos con tu equipo, y no es el modelo ni un protocolo.
+    let persona = puedeAtar(borrador) ? borrador.equipo_miembro_id || null : null;
+    // El contrato modelo de otro rol: va atado a un formulario propio de la empresa.
+    const modeloPropio = borrador.seccion === 'equipo' && borrador.organizacion_id && !modeloContrato ? borrador.modelo_propio : '';
+    if (modeloPropio === MODELO_NUEVO && borrador.modelo_titulo.trim().length < 3) return setError('Poné el nombre del contrato, por ejemplo «Contrato de nutricionista».');
+    if (persona === OTRA_PERSONA && borrador.persona_nombre.trim().length < 2) return setError('Escribí el nombre completo de la persona.');
     setGuardando(true);
+
+    // Alguien que no está en el equipo se suma ahora, sin cuenta en el portal. Si ya hay alguien con ese nombre, se usa ese.
+    if (persona === OTRA_PERSONA) {
+      const { data: idNuevo, error: eq } = await supabase.rpc('equipo_sumar', {
+        org: borrador.organizacion_id,
+        nombre: borrador.persona_nombre.trim(),
+        rol: borrador.persona_rol,
+        // Solo si lo escribió, así sin la migración 0069 el resto sigue andando.
+        ...(borrador.persona_rol === 'otro' && borrador.persona_cargo.trim() ? { cargo: cargoNormal(borrador.persona_cargo) } : {}),
+      });
+      if (eq || !idNuevo) {
+        setGuardando(false);
+        return setError(eq && /equipo_sumar|cargo/.test(eq.message) ? `${eq.message}. Revisá que la migración 0069_equipo_cargo.sql esté corrida en Supabase.` : (eq?.message ?? 'No se pudo sumar a la persona al equipo.'));
+      }
+      persona = idNuevo as string;
+    }
+
+    // 0. Si pasa a ser el contrato modelo, el que lo era deja de serlo.
+    if (modeloContrato && borrador.organizacion_id) {
+      const fallo = await liberarModeloContrato(borrador.organizacion_id, modeloContrato, borrador.id);
+      if (fallo) {
+        setGuardando(false);
+        return setError(`${fallo}. Revisá que la migración 0063_contrato_modelo.sql esté corrida en Supabase.`);
+      }
+    }
 
     // 1. Si hay archivo nuevo, se sube primero con un nombre único.
     let rutaNueva: string | null = null;
@@ -184,9 +286,11 @@ export const Documentos: React.FC = () => {
       version: borrador.version.trim() || null,
       organizacion_id: borrador.organizacion_id || null,
       areas: borrador.areas,
-      orden: Number(borrador.orden) || 0,
       activo: borrador.activo,
       es_protocolo: borrador.es_protocolo,
+      modelo_contrato: modeloContrato,
+      // Solo si hay o hubo una persona, así el resto no depende de la migración 0068.
+      ...(persona || original?.equipo_miembro_id ? { equipo_miembro_id: persona, contrato_vence_el: persona ? borrador.contrato_vence_el || null : null } : {}),
       url: conArchivo ? null : url,
       archivo_ruta: conArchivo ? (rutaNueva ?? original?.archivo_ruta ?? null) : null,
       archivo_nombre: conArchivo ? (archivo?.name ?? original?.archivo_nombre ?? null) : null,
@@ -198,12 +302,47 @@ export const Documentos: React.FC = () => {
     if (err) {
       if (rutaNueva) await supabase.storage.from(BUCKET_DOCUMENTOS).remove([rutaNueva]);
       setGuardando(false);
-      return setError(err.message);
+      return setError(persona && /equipo_miembro_id|contrato_vence_el/.test(err.message) ? `${err.message}. Revisá que la migración 0068_contratos_equipo_y_modelos.sql esté corrida en Supabase.` : err.message);
     }
 
     // 3. El archivo anterior se borra si se reemplazó o si el documento pasó a ser un enlace.
     if (original?.archivo_ruta && original.archivo_ruta !== datos.archivo_ruta) {
       await supabase.storage.from(BUCKET_DOCUMENTOS).remove([original.archivo_ruta]);
+    }
+
+    // 4. Contrato modelo de otro rol: se ata a su formulario, que se crea si todavía no existe.
+    let notaModelo = '';
+    if (guardado?.id) {
+      const anterior = propios.find((m) => m.documento_id === guardado.id);
+      let fallo: string | null = null;
+      if (anterior && anterior.id !== modeloPropio) {
+        fallo = (await supabase.from('modelos_contrato').update({ documento_id: null }).eq('id', anterior.id)).error?.message ?? null;
+      }
+      if (!fallo && modeloPropio === MODELO_NUEVO) {
+        const titulo = borrador.modelo_titulo.trim();
+        fallo =
+          (
+            await supabase.from('modelos_contrato').insert({
+              organizacion_id: borrador.organizacion_id,
+              titulo,
+              persona: 'prestador',
+              documento_id: guardado.id,
+              activo: true,
+              orden: propios.filter((m) => m.organizacion_id === borrador.organizacion_id).length + 1,
+              // Arranca pidiendo los datos de la persona. Las demás preguntas se suman en Administración › Formularios.
+              secciones: [seccionPersona('prestador')],
+            })
+          ).error?.message ?? null;
+        if (!fallo) notaModelo = ` Quedó como modelo de «${titulo}»: el cliente ya lo puede pedir desde Contratos con tu equipo. Las preguntas del formulario se ajustan en Formularios.`;
+      } else if (!fallo && modeloPropio && modeloPropio !== anterior?.id) {
+        fallo = (await supabase.from('modelos_contrato').update({ documento_id: guardado.id }).eq('id', modeloPropio)).error?.message ?? null;
+      }
+      if (fallo) {
+        setGuardando(false);
+        cerrar();
+        void cargar();
+        return setError(`El documento se guardó, pero no quedó como contrato modelo. ${fallo}`);
+      }
     }
 
     let nota = borrador.id ? 'Documento actualizado.' : 'Documento cargado.';
@@ -212,20 +351,19 @@ export const Documentos: React.FC = () => {
       nota = r.ok ? `Documento cargado. Avisamos por mail a ${r.avisados} ${r.avisados === 1 ? 'persona' : 'personas'}.` : `Documento cargado, pero el aviso por mail no salió. ${r.error ?? ''}`;
     }
     setGuardando(false);
-    setOk(nota);
+    mostrarAviso(nota + notaModelo);
     cerrar();
     void cargar();
   }
 
   async function borrar(d: Documento) {
-    if (!supabase || !window.confirm(`¿Eliminar «${d.titulo}»? Deja de estar disponible en el portal.`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Eliminar «${d.titulo}»?`, detalle: d.archivo_ruta ? 'Deja de estar disponible en el portal y se borra su archivo.' : 'Deja de estar disponible en el portal.', accion: 'Eliminar' }))) return;
     setError(null);
-    setOk(null);
     const { error: err } = await supabase.from('documentos').delete().eq('id', d.id);
-    if (err) return setError(err.message);
+    if (err) return setError(mensajeAmable(err));
     if (d.archivo_ruta) await supabase.storage.from(BUCKET_DOCUMENTOS).remove([d.archivo_ruta]);
     if (borrador?.id === d.id) cerrar();
-    setOk('Documento eliminado.');
+    mostrarAviso('Documento eliminado.');
     void cargar();
   }
 
@@ -234,6 +372,13 @@ export const Documentos: React.FC = () => {
     const fallo = await descargarArchivo(d);
     if (fallo) setError(fallo);
   }
+
+  // Activos de la empresa elegida, más la persona ya vinculada aunque esté desactivada.
+  const personas = borrador?.organizacion_id
+    ? equipo.filter((m) => m.organizacion_id === borrador.organizacion_id && (m.activo || m.id === borrador.equipo_miembro_id))
+    : [];
+  const propiosDeOrg = borrador?.organizacion_id ? propios.filter((m) => m.organizacion_id === borrador.organizacion_id) : [];
+  const conPersona = Boolean(borrador && puedeAtar(borrador) && borrador.equipo_miembro_id);
 
   const nombreOrg = (id: string | null) => (id ? `Solo ${orgs.find((o) => o.id === id)?.nombre ?? 'un cliente'}` : 'Todos los clientes');
   const nombreAreas = (claves: string[]) =>
@@ -245,7 +390,6 @@ export const Documentos: React.FC = () => {
         Los archivos quedan privados y se bajan con un enlace que vence en un minuto. Cada descarga de un cliente queda en el Registro de accesos.
       </p>
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {borrador ? (
         <form ref={formulario} onSubmit={guardar} className="bg-marfil-oscuro p-6 desk:p-8 space-y-6 max-w-[760px]" style={{ scrollMarginTop: 120 }}>
@@ -253,25 +397,115 @@ export const Documentos: React.FC = () => {
 
           <div className="grid gap-5 tab:grid-cols-2">
             <Campo etiqueta="Sección">
-              <select className={claseInput} value={borrador.seccion} onChange={(e) => cambiarSeccion(e.target.value as SeccionDocumento)}>
+              <Selector className={claseInput} value={borrador.seccion} onChange={(e) => cambiarSeccion(e.target.value as SeccionDocumento)}>
                 {SECCIONES.map((s) => (
                   <option key={s.clave} value={s.clave}>
                     {s.titulo}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </Campo>
             <Campo etiqueta="Visible para">
-              <select className={claseInput} value={borrador.organizacion_id ?? ''} onChange={(e) => setBorrador({ ...borrador, organizacion_id: e.target.value || null })}>
+              <Selector className={claseInput} value={borrador.organizacion_id ?? ''} onChange={(e) => setBorrador({ ...borrador, organizacion_id: e.target.value || null, equipo_miembro_id: '', contrato_vence_el: '', persona_nombre: '', modelo_propio: '', modelo_titulo: '' })}>
                 <option value="">Todos los clientes</option>
                 {orgs.map((o) => (
                   <option key={o.id} value={o.id}>
                     Solo {o.nombre}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </Campo>
           </div>
+
+          {borrador.seccion === 'equipo' && borrador.organizacion_id && (
+            <div className="grid gap-5 tab:grid-cols-2">
+              <Campo
+                etiqueta="¿Es su contrato modelo?"
+                ayuda="El cliente lo baja desde la tarjeta del contrato y cada persona nueva se suma con él. Hay uno por contrato: si ya tenía otro, deja de ser el modelo y sigue en la sección."
+              >
+                <Selector
+                  className={claseInput}
+                  value={borrador.modelo_contrato || (borrador.modelo_propio ? `propio:${borrador.modelo_propio}` : '')}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    const propio = v.startsWith('propio:') ? v.slice(7) : '';
+                    setBorrador({
+                      ...borrador,
+                      modelo_contrato: propio ? '' : (v as Borrador['modelo_contrato']),
+                      modelo_propio: propio,
+                      ...(v ? { equipo_miembro_id: '', contrato_vence_el: '', persona_nombre: '' } : {}),
+                    });
+                  }}
+                >
+                  <option value="">No</option>
+                  {Object.values(MODELOS).map((m) => (
+                    <option key={m.clave} value={m.clave}>
+                      Sí, es su {m.titulo.toLowerCase()}
+                    </option>
+                  ))}
+                  {propiosDeOrg.map((m) => (
+                    <option key={m.id} value={`propio:${m.id}`}>
+                      Sí, es su {m.titulo.toLowerCase()}
+                      {m.activo ? '' : ' (oculto)'}
+                    </option>
+                  ))}
+                  <option value={`propio:${MODELO_NUEVO}`}>Sí, de otro rol (escribir el nombre)</option>
+                </Selector>
+              </Campo>
+              {borrador.modelo_propio === MODELO_NUEVO && (
+                <Campo etiqueta="Nombre del contrato" ayuda="Así se llama la tarjeta que ve el cliente para pedirlo. Queda guardado para la próxima vez.">
+                  <input className={claseInput} maxLength={80} value={borrador.modelo_titulo} onChange={(e) => setBorrador({ ...borrador, modelo_titulo: e.target.value })} placeholder="Contrato de nutricionista" />
+                </Campo>
+              )}
+            </div>
+          )}
+
+          {puedeAtar(borrador) && (
+            <div className="grid gap-5 tab:grid-cols-2">
+              <Campo
+                etiqueta="¿Es el contrato de alguien del equipo?"
+                ayuda="Sale en Contratos de tu equipo con su nombre, su rol y el vencimiento. Trae honorarios, así que lo ven solo el titular y las áreas Legales y Operaciones."
+              >
+                <Selector className={claseInput} value={borrador.equipo_miembro_id} onChange={(e) => setBorrador({ ...borrador, equipo_miembro_id: e.target.value, contrato_vence_el: e.target.value ? borrador.contrato_vence_el : '' })}>
+                  <option value="">No, es un documento de la sección</option>
+                  {personas.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nombre} · {rolDe(m)}
+                      {m.activo ? '' : ' (desactivado)'}
+                    </option>
+                  ))}
+                  <option value={OTRA_PERSONA}>Otra persona (escribir el nombre)</option>
+                </Selector>
+              </Campo>
+              {borrador.equipo_miembro_id === OTRA_PERSONA && (
+                <>
+                  <Campo etiqueta="Nombre completo" ayuda="Queda en el equipo de la empresa, sin cuenta en el portal. Si ya hay alguien con ese nombre, se usa esa persona.">
+                    <input className={claseInput} maxLength={120} value={borrador.persona_nombre} onChange={(e) => setBorrador({ ...borrador, persona_nombre: e.target.value })} placeholder="Santiago Ávalos" />
+                  </Campo>
+                  <Campo etiqueta="Rol">
+                    <Selector className={claseInput} value={borrador.persona_rol} onChange={(e) => setBorrador({ ...borrador, persona_rol: e.target.value as RolComercial })}>
+                      {ROLES_ELEGIBLES.map((r) => (
+                        <option key={r} value={r}>
+                          {ROL_COMERCIAL[r]}
+                        </option>
+                      ))}
+                    </Selector>
+                  </Campo>
+                  {borrador.persona_rol === 'otro' && (
+                    <Campo etiqueta="¿Qué rol tiene?" ayuda="Sale al lado de su nombre en la tarjeta del contrato.">
+                      <input className={claseInput} maxLength={60} list="cargos-estandar" value={borrador.persona_cargo} onChange={(e) => setBorrador({ ...borrador, persona_cargo: e.target.value })} placeholder="Nutricionista" />
+                <datalist id="cargos-estandar">{CARGOS_ESTANDAR.map((c) => <option key={c} value={c} />)}</datalist>
+                    </Campo>
+                  )}
+                </>
+              )}
+              {conPersona && (
+                <Campo etiqueta="Vencimiento del contrato (opcional)" ayuda="El día en que termina. Treinta días antes la tarjeta lo marca como «vence pronto».">
+                  <Fecha className={claseInput} value={borrador.contrato_vence_el} onChange={(e) => setBorrador({ ...borrador, contrato_vence_el: e.target.value })} />
+                </Campo>
+              )}
+            </div>
+          )}
 
           <Campo etiqueta="Título">
             <input required className={claseInput} value={borrador.titulo} onChange={(e) => setBorrador({ ...borrador, titulo: e.target.value })} placeholder="Contrato de consultoría con honorario fijo" />
@@ -314,7 +548,7 @@ export const Documentos: React.FC = () => {
                         if (!elegirArchivo(e.target.files?.[0] ?? null)) e.target.value = '';
                       }}
                     />
-                    <span className="inline-flex items-center gap-2 h-11 px-5 bg-tinta text-marfil text-sm font-medium transition-colors duration-150 hover:bg-carbon peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-bosque">
+                    <span className={`${claseBotonHero('primary', 'md')} peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-bosque`}>
                       <Upload size={16} aria-hidden="true" />
                       {archivo || original?.archivo_nombre ? 'Elegir otro archivo' : 'Elegir archivo'}
                     </span>
@@ -341,15 +575,18 @@ export const Documentos: React.FC = () => {
             <span>Es un protocolo o material de formación. Lo ven también closers y setters, que no acceden a los documentos legales.</span>
           </label>
 
-          <div className="grid gap-5 tab:grid-cols-2">
-            <Campo etiqueta="Versión" ayuda="Si la cambiás, o si reemplazás el archivo, se actualiza la fecha que ve el cliente.">
+          <div className="tab:max-w-[50%]">
+            <Campo etiqueta="Versión (opcional)" ayuda="Si la cambiás, o si reemplazás el archivo, se actualiza la fecha que ve el cliente y el documento sube al principio de la lista.">
               <input className={claseInput} value={borrador.version} onChange={(e) => setBorrador({ ...borrador, version: e.target.value })} placeholder="1.0" />
-            </Campo>
-            <Campo etiqueta="Orden">
-              <input type="number" className={claseInput} value={borrador.orden} onChange={(e) => setBorrador({ ...borrador, orden: Number(e.target.value) })} />
             </Campo>
           </div>
 
+          {conPersona ? (
+            <div>
+              <span className={claseEtiqueta}>Quién lo ve dentro de la empresa</span>
+              <p className="text-sm">El titular y quienes tienen el área Legales u Operaciones, como los contratos del equipo mandados a firmar.</p>
+            </div>
+          ) : (
           <div>
             <span className={claseEtiqueta}>Quién lo ve dentro de la empresa</span>
             <div className="flex flex-wrap gap-2">
@@ -361,7 +598,7 @@ export const Documentos: React.FC = () => {
                     type="button"
                     aria-pressed={marcada}
                     onClick={() => alternarArea(a.clave)}
-                    className={`h-10 px-4 text-sm border transition-colors duration-150 ${marcada ? 'bg-bosque border-bosque text-marfil' : 'bg-white border-[rgba(27,31,27,0.22)] hover:border-[rgba(27,31,27,0.45)]'}`}
+                    className={`h-10 px-4 text-sm border transition-colors duration-150 ${marcada ? 'bg-bosque border-bosque text-marfil' : 'bg-white border-tinta/22 hover:border-tinta/45'}`}
                   >
                     {a.nombre}
                   </button>
@@ -372,6 +609,7 @@ export const Documentos: React.FC = () => {
               {borrador.areas.length === 0 ? 'Sin áreas marcadas lo ve todo el equipo. El titular ve todo siempre.' : 'Lo ven el titular y los miembros de las áreas marcadas.'}
             </span>
           </div>
+          )}
 
           <Interruptor activo={borrador.activo} alCambiar={(v) => setBorrador({ ...borrador, activo: v })} etiqueta="Visible en el portal" />
 
@@ -394,13 +632,26 @@ export const Documentos: React.FC = () => {
           </div>
         </form>
       ) : (
-        <Button onClick={nuevo}>
-          <Plus size={16} /> Nuevo documento
-        </Button>
+        <div className="flex flex-wrap items-end gap-3">
+          <Button onClick={nuevo}>
+            <Plus size={16} /> Nuevo documento
+          </Button>
+          <div className="flex-1" />
+          <Selector className={`${claseInput} !w-auto min-w-[200px]`} value={filtroOrg} onChange={(e) => setFiltroOrg(e.target.value)} aria-label="Filtrar por empresa">
+            <option value="todas">Todas las empresas</option>
+            <option value={GENERALES}>Para todos los clientes</option>
+            {orgs.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.nombre}
+              </option>
+            ))}
+          </Selector>
+          <input className={`${claseInput} !w-full tab:!w-64`} placeholder="Buscar por título, archivo o persona" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar documentos" />
+        </div>
       )}
 
       <Pestanas<Filtro>
-        items={[{ clave: 'todas', titulo: 'Todas', cuenta: lista.length }, ...SECCIONES.map((s) => ({ clave: s.clave, titulo: s.titulo, cuenta: cuenta(s.clave) }))]}
+        items={[{ clave: 'todas', titulo: 'Todas', cuenta: deLaEmpresa.length }, ...SECCIONES.map((s) => ({ clave: s.clave, titulo: s.titulo, cuenta: cuenta(s.clave) }))]}
         activa={filtro}
         alCambiar={setFiltro}
       />
@@ -421,7 +672,7 @@ export const Documentos: React.FC = () => {
             {filtrados.length === 0 && (
               <tr>
                 <td colSpan={6} className="text-piedra">
-                  Todavía no hay documentos{filtro === 'todas' ? '' : ' en esta sección'}.
+                  {hayFiltros ? 'No hay documentos con ese filtro.' : 'Todavía no hay documentos.'}
                 </td>
               </tr>
             )}
@@ -429,6 +680,24 @@ export const Documentos: React.FC = () => {
               <tr key={d.id}>
                 <td>
                   <div className="font-heading font-bold text-[16px] leading-tight">{d.titulo}</div>
+                  {d.modelo_contrato && (
+                    <div className="mt-1.5">
+                      <Etiqueta tono="bosque">Modelo · {MODELOS[d.modelo_contrato].titulo.toLowerCase()}</Etiqueta>
+                    </div>
+                  )}
+                  {propios
+                    .filter((m) => m.documento_id === d.id)
+                    .map((m) => (
+                      <div key={m.id} className="mt-1.5">
+                        <Etiqueta tono="bosque">Modelo · {m.titulo.toLowerCase()}</Etiqueta>
+                      </div>
+                    ))}
+                  {d.equipo_miembro_id && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-piedra">
+                      <Etiqueta tono="tinta">{personaDe(d.equipo_miembro_id)}</Etiqueta>
+                      {vencimientoContrato(d.contrato_vence_el)?.texto ?? 'Sin vencimiento cargado'}
+                    </div>
+                  )}
                   <div className="text-xs text-piedra mt-1 break-all">
                     {formatoDe(d)}
                     {d.archivo_bytes ? ` · ${tamano(d.archivo_bytes)}` : ''} · {d.archivo_nombre ?? d.url}
@@ -437,7 +706,7 @@ export const Documentos: React.FC = () => {
                 <td className="whitespace-nowrap">{SECCIONES.find((s) => s.clave === d.seccion)?.titulo ?? d.seccion}</td>
                 <td>
                   {nombreOrg(d.organizacion_id)}
-                  <div className="text-xs text-piedra mt-1">{nombreAreas(d.areas ?? [])}</div>
+                  <div className="text-xs text-piedra mt-1">{d.equipo_miembro_id ? 'Titular, Legales y Operaciones' : nombreAreas(d.areas ?? [])}</div>
                 </td>
                 <td className="whitespace-nowrap">
                   {d.version || '·'}
@@ -457,7 +726,7 @@ export const Documentos: React.FC = () => {
                   <button type="button" className={`${claseLink} mr-4`} onClick={() => editar(d)}>
                     Editar
                   </button>
-                  <button type="button" className="underline underline-offset-4 text-[#8a2b20]" onClick={() => borrar(d)}>
+                  <button type="button" className="underline underline-offset-4 text-peligro" onClick={() => borrar(d)}>
                     Eliminar
                   </button>
                 </td>

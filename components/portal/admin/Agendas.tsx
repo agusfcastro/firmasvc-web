@@ -3,9 +3,12 @@ import { Plus } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Etiqueta, Interruptor, claseInput } from '../ui';
+import { Selector } from '../campos';
 import type { Agenda, Organizacion } from '../tipos';
 import { TiempoAgenda } from './TiempoAgenda';
+import { confirmar } from '../confirmar';
 
+import { mensajeAmable } from '../errores';
 type Borrador = Omit<Agenda, 'id'> & { id?: string };
 const VACIO: Borrador = { organizacion_id: null, titulo: '', descripcion: '', duracion_min: 30, url: '', orden: 0, activa: true };
 
@@ -48,15 +51,15 @@ export const Agendas: React.FC = () => {
     };
     const { error: err } = borrador.id ? await supabase.from('agendas').update(datos).eq('id', borrador.id) : await supabase.from('agendas').insert(datos);
     setGuardando(false);
-    if (err) return setError(err.message);
+    if (err) return setError(mensajeAmable(err));
     setBorrador(null);
     void cargar();
   }
 
   async function borrar(a: Agenda) {
-    if (!supabase || !window.confirm(`¿Eliminar la agenda «${a.titulo}»?`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Eliminar la agenda «${a.titulo}»?`, accion: 'Eliminar' }))) return;
     const { error: err } = await supabase.from('agendas').delete().eq('id', a.id);
-    if (err) setError(err.message);
+    if (err) setError(mensajeAmable(err));
     void cargar();
   }
 
@@ -83,14 +86,14 @@ export const Agendas: React.FC = () => {
               <input type="number" className={claseInput} value={borrador.orden} onChange={(e) => setBorrador({ ...borrador, orden: Number(e.target.value) })} />
             </Campo>
             <Campo etiqueta="Visible para">
-              <select className={claseInput} value={borrador.organizacion_id ?? ''} onChange={(e) => setBorrador({ ...borrador, organizacion_id: e.target.value || null })}>
+              <Selector className={claseInput} value={borrador.organizacion_id ?? ''} onChange={(e) => setBorrador({ ...borrador, organizacion_id: e.target.value || null })}>
                 <option value="">Todos los clientes</option>
                 {orgs.map((o) => (
                   <option key={o.id} value={o.id}>
                     Solo {o.nombre}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </Campo>
           </div>
           <Campo etiqueta="Descripción">
@@ -146,7 +149,7 @@ export const Agendas: React.FC = () => {
                   <button type="button" className="underline underline-offset-4 hover:text-bosque mr-4" onClick={() => setBorrador({ ...a })}>
                     Editar
                   </button>
-                  <button type="button" className="underline underline-offset-4 text-[#8a2b20]" onClick={() => borrar(a)}>
+                  <button type="button" className="underline underline-offset-4 text-peligro" onClick={() => borrar(a)}>
                     Eliminar
                   </button>
                 </td>

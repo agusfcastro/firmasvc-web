@@ -32,7 +32,7 @@ const Column: React.FC<{ title: string; items: typeof contacto }> = ({ title, it
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="bg-carbon text-calido">
+    <footer className="bg-tinta text-calido">
       {/* Pie compacto: la navegación ya vive en el header, acá sólo membrete y contacto */}
       <div className="wrap pt-12 pb-10 flex flex-col gap-14">
         <div className="grid grid-cols-1 tab:grid-cols-[2fr_1fr_1fr] gap-8">
@@ -51,7 +51,7 @@ export const Footer: React.FC = () => {
 
         <div
           className="flex flex-wrap justify-between gap-4 pt-6 text-xs"
-          style={{ borderTop: '1px solid rgba(245,243,236,0.14)' }}
+          style={{ borderTop: '1px solid color-mix(in srgb, var(--color-marfil) 14%, transparent)' }}
         >
           <span>© {new Date().getFullYear()} Firma. Todos los derechos reservados.</span>
           <div className="flex flex-wrap gap-x-6 gap-y-2">

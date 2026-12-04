@@ -7,6 +7,13 @@ import { Ficha } from './Ficha';
 import { AltaCliente } from './AltaCliente';
 import { Casos } from './Casos';
 import { Servicios } from './Servicios';
+import { Equipo } from './Equipo';
+import { Variables } from './Variables';
+import { Llamadas } from './Llamadas';
+import { Comprobantes } from './Comprobantes';
+import { Reuniones } from './Reuniones';
+import { registrarLectura } from '../lecturas';
+import { Selector } from '../campos';
 
 /**
  * CRM legal de cada cliente de FIRMA.
@@ -14,6 +21,11 @@ import { Servicios } from './Servicios';
  *   /portal/crm/nuevo          alta
  *   /portal/crm/casos          casos de conflicto e indicadores del protocolo
  *   /portal/crm/servicios      servicios que vende la empresa, con ticket opcional y modelo de contrato
+ *   /portal/crm/equipo         closers, setters y Account Managers de la empresa
+ *   /portal/crm/variables      variables propias de la empresa para los contratos modelo
+ *   /portal/crm/llamadas       Fathom de cada integrante y llamadas recibidas (un closer ve solo las suyas)
+ *   /portal/crm/comprobantes   invoices y recibos a los clientes, con numeración correlativa
+ *   /portal/crm/reuniones      reuniones del equipo con clientes y prospectos, con las llamadas de Fathom (?cliente= filtra uno)
  *   /portal/crm/<id>           ficha del cliente final
  */
 export const CrmApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | null; ruta: string }> = ({ perfil, organizacion, ruta }) => {
@@ -44,6 +56,8 @@ export const CrmApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | nul
 
   useEffect(() => {
     if (!esAdmin || !orgId) return;
+    // Que FIRMA entró a un negocio queda en la bitácora de ese negocio.
+    registrarLectura('negocio', orgId);
     try {
       window.localStorage.setItem('firma-crm-org', orgId);
     } catch {
@@ -89,8 +103,8 @@ export const CrmApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | nul
   const selector =
     esAdmin && orgs.length > 1 ? (
       <label className="flex flex-col gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-piedra">Cliente de FIRMA</span>
-        <select
+        <span className="text-[12.5px] font-medium text-piedra">Cliente de FIRMA</span>
+        <Selector
           className="h-12 pl-3.5 pr-10 bg-white border border-tinta font-medium text-[15px] focus:outline-none focus:ring-1 focus:ring-bosque"
           value={orgId ?? ''}
           onChange={(e) => setOrgId(e.target.value)}
@@ -100,7 +114,7 @@ export const CrmApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | nul
               {o.nombre}
             </option>
           ))}
-        </select>
+        </Selector>
       </label>
     ) : null;
 
@@ -109,9 +123,19 @@ export const CrmApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | nul
       {!orgId ? (
         <Encabezado eyebrow="CRM legal" titulo="Sin clientes todavía" bajada="Cuando des de alta una empresa en Administración, su CRM aparece acá." />
       ) : sub === 'nuevo' ? (
-        <AltaCliente orgId={orgId} esAdmin={esAdmin} orgNombre={orgActual?.nombre ?? ''} cobranza={cobranza} />
+        <AltaCliente orgId={orgId} esAdmin={esAdmin} orgNombre={orgActual?.nombre ?? ''} cobranza={cobranza} monedas={orgActual?.monedas?.length ? orgActual.monedas : ['USD']} />
       ) : sub === 'servicios' ? (
         <Servicios orgId={orgId} orgNombre={orgActual?.nombre ?? ''} esAdmin={esAdmin} puedeGestionar={puedeGestionar} />
+      ) : sub === 'equipo' ? (
+        <Equipo orgId={orgId} orgNombre={orgActual?.nombre ?? ''} puedeGestionar={puedeGestionar} />
+      ) : sub === 'variables' ? (
+        <Variables orgId={orgId} orgNombre={orgActual?.nombre ?? ''} puedeGestionar={puedeGestionar} />
+      ) : sub === 'llamadas' ? (
+        <Llamadas orgId={orgId} orgNombre={orgActual?.nombre ?? ''} puedeGestionar={puedeGestionar} verTodo={verCasos} />
+      ) : sub === 'reuniones' ? (
+        <Reuniones orgId={orgId} orgNombre={orgActual?.nombre ?? ''} puedeGestionar={puedeGestionar} />
+      ) : sub === 'comprobantes' || sub.startsWith('comprobantes/') ? (
+        <Comprobantes orgId={orgId} orgNombre={orgActual?.nombre ?? ''} ruta={ruta} puedeGestionar={puedeGestionar} selector={selector} />
       ) : sub === 'casos' ? (
         <Casos orgId={orgId} orgNombre={orgActual?.nombre ?? ''} puedeGestionar={puedeGestionar} selector={selector} cambiarOrg={esAdmin ? setOrgId : undefined} />
       ) : sub ? (

@@ -23,8 +23,8 @@ export const VARIABLES: [string, string][] = [
   ['SERVICIO', 'Nombre del servicio contratado'],
   ['MODALIDAD', 'Cuotas o Pago total'],
   ['EMPRESA', 'Razón social de la empresa, o su nombre'],
-  ['RESPONSABLE', 'CSM o AM a cargo'],
-  ['MONEDA', 'Moneda, por ejemplo USD'],
+  ['RESPONSABLE', 'Account Manager a cargo'],
+  ['MONEDA', 'Moneda, por ejemplo USD, o S/ si son soles'],
   ['MONEDA_LETRAS', 'Moneda en letras, por ejemplo DÓLARES ESTADOUNIDENSES'],
   ['MONTO_TOTAL', 'Monto total en números, por ejemplo 3.000'],
   ['MONTO_TOTAL_LETRAS', 'Monto total en letras, por ejemplo TRES MIL'],
@@ -37,7 +37,7 @@ export const VARIABLES: [string, string][] = [
   ['ESQUEMA_PAGOS', 'Esquema de pagos completo, un renglón por pago, en números y en letras. Sirve igual para cuotas y para pago total'],
   ['CONDICIONES', 'Condiciones acordadas en la venta, en texto libre'],
   ['FECHA_ONBOARDING', 'Fecha del onboarding, por ejemplo 20 de octubre de 2026'],
-  ['FECHA', 'Fecha en que se genera el contrato'],
+  ['FECHA', 'Fecha del contrato: la del onboarding o, si no está cargada, la del día en que se genera'],
 ];
 
 /** Las que pueden quedar vacías sin que haga falta avisar. */
@@ -119,7 +119,7 @@ function fechaLargaIso(iso: string): string {
   return `${d} de ${MESES[m - 1]} de ${y}`;
 }
 
-const NOMBRE_MONEDA: Record<string, string> = {
+export const NOMBRE_MONEDA: Record<string, string> = {
   USD: 'DÓLARES ESTADOUNIDENSES',
   ARS: 'PESOS ARGENTINOS',
   EUR: 'EUROS',
@@ -130,9 +130,20 @@ const NOMBRE_MONEDA: Record<string, string> = {
   PEN: 'SOLES',
 };
 
-/** «USD 1.000 (DÓLARES ESTADOUNIDENSES MIL)», el formato de los contratos de FIRMA. */
-function montoContrato(moneda: string, nombreMoneda: string, monto: number): string {
-  return `${moneda} ${numero(monto)} (${nombreMoneda} ${montoEnLetras(monto)})`;
+/** Cómo se escribe cada moneda delante del monto. Las que no están van con su código, como USD. */
+export const SIMBOLO_MONEDA: Record<string, string> = {
+  PEN: 'S/',
+};
+
+/** «S/» para soles, el código para el resto. */
+export function simboloMoneda(moneda: string | null | undefined): string {
+  const m = (moneda || 'USD').toUpperCase();
+  return SIMBOLO_MONEDA[m] ?? m;
+}
+
+/** «USD 1.000 (DÓLARES ESTADOUNIDENSES MIL)» o «S/ 1.000 (SOLES MIL)», el formato de los contratos de FIRMA. */
+function montoContrato(simbolo: string, nombreMoneda: string, monto: number): string {
+  return `${simbolo} ${numero(monto)} (${nombreMoneda} ${montoEnLetras(monto)})`;
 }
 
 function fechaCorta(iso: string): string {
@@ -182,23 +193,26 @@ export function valoresDelContrato(c: ClienteContrato, pagos: PagoContrato[], em
     .sort((a, b) => (a.vencimiento ?? '9999').localeCompare(b.vencimiento ?? '9999') || (a.creado_en ?? '').localeCompare(b.creado_en ?? ''));
   const saldo = cuotas.reduce((a, p) => a + Number(p.monto), 0);
   const nombreMoneda = NOMBRE_MONEDA[moneda.toUpperCase()] ?? moneda;
+  const simbolo = simboloMoneda(moneda);
   // Un renglón por pago. El anticipo ya está cobrado cuando se arma el contrato.
   const renglones: string[] = [];
   if (anticipo > 0) {
     const unico = cuotas.length === 0;
-    renglones.push(`Un (1) ${unico ? 'único pago' : 'pago'} de ${montoContrato(moneda, nombreMoneda, anticipo)}, que LA EMPRESA declara haber recibido a la fecha del presente.`);
+    renglones.push(`Un (1) ${unico ? 'único pago' : 'pago'} de ${montoContrato(simbolo, nombreMoneda, anticipo)}, que LA EMPRESA declara haber recibido a la fecha del presente.`);
   }
   for (const p of cuotas) {
-    const monto = montoContrato(moneda, nombreMoneda, Number(p.monto));
+    const monto = montoContrato(simbolo, nombreMoneda, Number(p.monto));
     const cuando = p.vencimiento ? `, con vencimiento el ${fechaLargaIso(p.vencimiento)}` : '';
     const unico = anticipo <= 0 && cuotas.length === 1;
     renglones.push(`Un (1) ${unico ? 'único pago' : 'pago'} de ${monto}${cuando}.`);
   }
   const detalle = cuotas.length
     ? cuotas
-        .map((p, i) => `${i === 0 ? 'Cuota' : 'cuota'} ${i + 1} de ${moneda} ${numero(Number(p.monto))}${p.vencimiento ? ` con vencimiento el ${fechaCorta(p.vencimiento)}` : ''}`)
+        .map((p, i) => `${i === 0 ? 'Cuota' : 'cuota'} ${i + 1} de ${simbolo} ${numero(Number(p.monto))}${p.vencimiento ? ` con vencimiento el ${fechaCorta(p.vencimiento)}` : ''}`)
         .join('; ') + '.'
-    : 'Sin cuotas. El precio se cancela con el anticipo.';
+    : c.modalidad === 'PIF'
+      ? 'Sin cuotas. El precio se cancela en un único pago.'
+      : 'Sin cuotas. El precio se cancela con el anticipo.';
   const esEmpresa = c.tipo === 'empresa';
   return {
     CLIENTE: c.nombre,
@@ -215,7 +229,7 @@ export function valoresDelContrato(c: ClienteContrato, pagos: PagoContrato[], em
     MODALIDAD: c.modalidad === 'PIF' ? 'Pago total' : 'Cuotas',
     EMPRESA: empresa,
     RESPONSABLE: c.responsable || '',
-    MONEDA: moneda,
+    MONEDA: simbolo,
     MONEDA_LETRAS: nombreMoneda,
     MONTO_TOTAL: numero(total),
     MONTO_TOTAL_LETRAS: montoEnLetras(total),
@@ -229,6 +243,49 @@ export function valoresDelContrato(c: ClienteContrato, pagos: PagoContrato[], em
     ESQUEMA_PAGOS: renglones.join('\n'),
     CONDICIONES: (c.condiciones || '').trim(),
     FECHA_ONBOARDING: c.fecha_onboarding ? fechaLarga(new Date(c.fecha_onboarding)) : 'a definir',
-    FECHA: fechaLarga(hoy),
+    // El contrato se fecha el día del onboarding, así no cambia si se anula y se vuelve a generar.
+    FECHA: fechaLarga(c.fecha_onboarding ? new Date(c.fecha_onboarding) : hoy),
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Variables propias de cada negocio (org_variables_def)               */
+/* ------------------------------------------------------------------ */
+export type TipoVariable = 'texto' | 'numero' | 'monto' | 'fecha' | 'opcion' | 'booleano';
+
+export interface DefinicionVariable {
+  clave: string;
+  ambito: 'negocio' | 'cliente' | 'contrato';
+  tipo: TipoVariable;
+  obligatoria: boolean;
+  activa: boolean;
+}
+
+/** Un valor guardado, con el formato de los contratos. Vacío si no hay dato. */
+export function textoDeVariable(tipo: TipoVariable, valor: unknown): string {
+  if (valor === null || valor === undefined || valor === '') return '';
+  if (tipo === 'fecha' && typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor)) return fechaLargaIso(valor);
+  if (tipo === 'monto' && typeof valor === 'number') return numero(valor);
+  if (tipo === 'booleano') return valor === true ? 'Sí' : 'No';
+  return String(valor).trim();
+}
+
+/**
+ * Valores de las variables propias para un contrato: las del negocio y las del cliente.
+ * opcionales son las que pueden quedar vacías sin frenar el envío (las no obligatorias).
+ */
+export function valoresPropios(
+  definiciones: DefinicionVariable[],
+  delNegocio: Record<string, unknown>,
+  delCliente: Record<string, unknown>,
+): { valores: Record<string, string>; opcionales: Set<string> } {
+  const valores: Record<string, string> = {};
+  const opcionales = new Set<string>();
+  for (const d of definiciones) {
+    if (!d.activa || d.ambito === 'contrato') continue;
+    const fuente = d.ambito === 'negocio' ? delNegocio : delCliente;
+    valores[d.clave] = textoDeVariable(d.tipo, fuente[d.clave]);
+    if (!d.obligatoria) opcionales.add(d.clave);
+  }
+  return { valores, opcionales };
 }

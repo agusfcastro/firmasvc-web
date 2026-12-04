@@ -3,7 +3,11 @@ import { Plus } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Etiqueta, claseInput } from '../ui';
+import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
+import { Fecha } from '../campos';
 
+import { mensajeAmable } from '../errores';
 const ZONA = 'America/Argentina/Buenos_Aires';
 
 interface Newsletter {
@@ -66,13 +70,12 @@ export const NewsletterAdmin: React.FC = () => {
   const [lista, setLista] = useState<Newsletter[]>([]);
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
   async function cargar() {
     if (!supabase) return;
     const { data, error: err } = await supabase.from('newsletters').select('*').order('semana', { ascending: false }).limit(30);
-    if (err) setError(err.message);
+    if (err) setError(mensajeAmable(err));
     setLista((data as Newsletter[]) ?? []);
   }
 
@@ -91,7 +94,6 @@ export const NewsletterAdmin: React.FC = () => {
     if ([b.video_url, b.articulo_url].some((u) => u && !/^https:\/\//.test(u))) return setError('Los enlaces tienen que empezar con https://');
     setGuardando(true);
     setError(null);
-    setOk(null);
     const datos = {
       semana: b.semana,
       video_titulo: b.video_titulo || null,
@@ -109,30 +111,28 @@ export const NewsletterAdmin: React.FC = () => {
   }
 
   async function borrar(n: Newsletter) {
-    if (!supabase || !window.confirm(`¿Eliminar la newsletter del ${fechaLarga(n.semana)}?`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Eliminar la newsletter del ${fechaLarga(n.semana)}?`, accion: 'Eliminar' }))) return;
     const { error: err } = await supabase.from('newsletters').delete().eq('id', n.id);
-    if (err) setError(err.message);
+    if (err) setError(mensajeAmable(err));
     void cargar();
   }
 
   async function activar(n: Newsletter, activa: boolean) {
     if (!supabase) return;
     if (activa && n.semana < diaDe(new Date())) return setError('Ese lunes ya pasó. Cambiá la fecha para activarla.');
-    if (activa && !window.confirm(`¿Activar el envío? Sale el ${fechaLarga(n.semana)} a las 9 a todos los usuarios de las empresas activas.`)) return;
+    if (activa && !(await confirmar({ titulo: '¿Activar el envío?', detalle: `Sale el ${fechaLarga(n.semana)} a las 9 a todos los usuarios de las empresas activas.`, accion: 'Activar el envío', peligro: false }))) return;
     setError(null);
-    setOk(null);
     const { error: err } = await supabase.from('newsletters').update({ activa, actualizado_en: new Date().toISOString() }).eq('id', n.id);
-    if (err) return setError(err.message);
-    setOk(activa ? `Envío activado para el ${fechaLarga(n.semana)} a las 9.` : 'Envío desactivado. Ese lunes no sale el mail.');
+    if (err) return setError(mensajeAmable(err));
+    avisar(activa ? `Envío activado para el ${fechaLarga(n.semana)} a las 9.` : 'Envío desactivado. Ese lunes no sale el mail.');
     void cargar();
   }
 
   async function prueba(n: Newsletter) {
     setError(null);
-    setOk(null);
     const fallo = await enviarPrueba(n.id);
     if (fallo) setError(fallo);
-    else setOk('Te mandamos la prueba a tu mail. Es la versión que reciben closers y setters, sin el resumen de la empresa.');
+    else avisar('Te mandamos la prueba a tu mail. Es la versión que reciben closers y setters, sin el resumen de la empresa.');
   }
 
   const campo = (k: keyof Borrador) => ({
@@ -143,15 +143,14 @@ export const NewsletterAdmin: React.FC = () => {
   return (
     <div className="space-y-6">
       <p className="text-sm text-piedra max-w-[680px]">
-        Sale los lunes a las 9 a todos los usuarios de las empresas activas, con un video y un artículo. Al titular y al CSM les llega en el mismo mail el resumen de su empresa y los vencimientos de la semana. Solo sale si activás el envío; sin una newsletter activa, ese lunes no sale nada.
+        Sale los lunes a las 9 a todos los usuarios de las empresas activas, con un video y un artículo. Al titular y al Account Manager les llega en el mismo mail el resumen de su empresa y los vencimientos de la semana. Solo sale si activás el envío; sin una newsletter activa, ese lunes no sale nada.
       </p>
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
       {borrador ? (
         <form onSubmit={guardar} className="bg-marfil-oscuro p-6 desk:p-8 space-y-5 max-w-[680px]">
           <h2 className="h3">{borrador.id ? 'Editar newsletter' : 'Nueva newsletter'}</h2>
           <Campo etiqueta="Sale el lunes" ayuda={esLunes(borrador.semana) ? fechaLarga(borrador.semana) : 'Elegí un lunes.'}>
-            <input required type="date" className={claseInput} {...campo('semana')} />
+            <Fecha required className={claseInput} {...campo('semana')} />
           </Campo>
           <h3 className="font-heading font-bold text-[17px] pt-2">Video</h3>
           <Campo etiqueta="Título">
@@ -239,7 +238,7 @@ export const NewsletterAdmin: React.FC = () => {
                       >
                         Editar
                       </button>
-                      <button type="button" className="underline underline-offset-4 text-[#8a2b20]" onClick={() => borrar(n)}>
+                      <button type="button" className="underline underline-offset-4 text-peligro" onClick={() => borrar(n)}>
                         Eliminar
                       </button>
                     </>

@@ -7,11 +7,17 @@
  *   Alertas: asuntos que vencen en 7 días y el día anterior, envíos a firma
  *   que vencen en 3 días y abonos que terminan en 30 y en 7. Cada empresa
  *   recibe un solo mail por persona y por día con todo junto, y FIRMA uno con
- *   todas las empresas. Cada alerta sale una vez por umbral.
+ *   todas las empresas. Cada alerta sale una vez por umbral. En pago completo,
+ *   7 días antes de que venza lo pagado y el día anterior, el titular recibe
+ *   el aviso para autorizar el débito de la cuota posterior.
+ *   Además dispara la tarea diaria de los abonos (/api/pagos/gestionar), que
+ *   corre aparte con las claves de dLocal Go.
  *   Los lunes, además, el mail de la semana: la newsletter (video y artículo
  *   que carga FIRMA en Administración › Newsletter) a todos los usuarios, y al
  *   titular y al CSM también los vencimientos de la semana y un resumen de su
- *   empresa. Sale solo si FIRMA activó la newsletter de ese lunes; si no, no
+ *   empresa. Quien es miembro de varios negocios recibe un solo mail, con
+ *   la newsletter una vez y un bloque por negocio; las alertas salen por
+ *   negocio. Sale solo si FIRMA activó la newsletter de ese lunes; si no, no
  *   sale nada. Si el lunes no alcanzó el tiempo, el martes y el miércoles
  *   manda lo que faltó.
  *   ?resumen=1 lo manda aunque no sea lunes, para probar. Una vez por semana.
@@ -25,8 +31,12 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { waitUntil } from '@vercel/functions';
 import { FALTA_SEGUNDO_FACTOR, nivelDe } from '../_lib/nivel.js';
+import { genteDe } from '../_lib/acceso.js';
 import { enviarMail, mailDisponible, plantillaMail } from '../_lib/mail.js';
+import { COLOR } from '../_lib/marca.js';
+import { enviarPush, pushDisponible } from '../_lib/push.js';
 
 const ZONA = 'America/Argentina/Buenos_Aires';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,7 +49,7 @@ const ROLES_EMPRESA = [...ROLES_ASUNTOS, 'closer', 'setter'];
 const TIEMPO_MS = 48_000;
 /** Resend acepta dos mails por segundo en el plan gratuito. */
 const PAUSA_MS = 550;
-const ENLACE = 'color:#173A2F;font-weight:600;text-decoration:underline';
+const ENLACE = `color:${COLOR.tinta};font-weight:600;text-decoration:underline`;
 
 const ESTADO_ASUNTO: Record<string, string> = {
   en_curso: 'En curso',
@@ -187,16 +197,22 @@ function pagina(titulo: string, texto: string, formulario?: { accion: 'baja' | '
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>${escapar(titulo)} · FIRMA</title>
 <style>
-body{margin:0;background:#F5F3EC;color:#1B1F1B;font:15px/1.65 Archivo,Arial,Helvetica,sans-serif}
-main{max-width:520px;margin:64px auto;padding:36px 32px;background:#fff;border:1px solid #DEDBD0;border-top:3px solid #173A2F}
-p.seccion{margin:0 0 14px;font-size:11px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:#6B6553}
-h1{margin:0 0 18px;font:900 26px/1.2 Bitter,Georgia,serif}
-button{margin-top:12px;padding:14px 26px;border:0;background:#173A2F;color:#F5F3EC;font:600 15px Archivo,Arial,sans-serif;cursor:pointer}
-a{color:#173A2F}
-@media (max-width:560px){main{margin:16px;padding:28px 20px}}
+@font-face{font-family:'Archivo';font-style:normal;font-weight:100 900;font-stretch:62% 125%;font-display:swap;src:url(/mail/archivo.woff2) format('woff2')}
+body{margin:0;background:${COLOR.marfil};color:${COLOR.tinta};font:16px/1.6 Archivo,'Helvetica Neue',Arial,sans-serif}
+main{max-width:560px;margin:64px auto;border-radius:24px;overflow:hidden;background:#fff}
+header{background:${COLOR.tinta};padding:28px 32px 34px}
+header img{display:block;width:168px;height:auto}
+p.seccion{display:inline-block;margin:28px 0 0;padding:7px 13px 6px;border-radius:999px;background:${COLOR.marfil};color:${COLOR.tinta};font-size:11px;line-height:1;font-weight:600;letter-spacing:.16em;text-transform:uppercase;font-stretch:125%}
+h1{margin:16px 0 0;color:${COLOR.marfil};font-weight:800;font-size:30px;line-height:1.14;letter-spacing:-.02em}
+section{padding:28px 32px 32px}
+button{margin-top:8px;padding:15px 24px;border:0;border-radius:12px;background:${COLOR.tinta};color:${COLOR.marfil};font:600 15px Archivo,'Helvetica Neue',Arial,sans-serif;cursor:pointer}
+button:focus-visible{outline:2px solid ${COLOR.tinta};outline-offset:2px}
+a{color:${COLOR.tinta}}
+@media (max-width:600px){main{margin:16px}header,section{padding-left:22px;padding-right:22px}h1{font-size:26px}}
 </style></head>
-<body><main><p class="seccion">Mail de los lunes</p><h1>${escapar(titulo)}</h1><p>${texto}</p>${form}
-<p style="margin-top:28px;font-size:13px;color:#6B6553"><a href="${basePortal()}/portal">Ir al portal</a></p></main></body></html>`;
+<body><main><header><img src="/mail/firma-lockup-claro.png" width="168" alt="firma · Castro &amp; Partners Legal Consulting"><p class="seccion">Mail de los lunes</p><h1>${escapar(titulo)}</h1></header>
+<section><p style="margin:0">${texto}</p>${form}
+<p style="margin:28px 0 0;font-size:13px;color:${COLOR.piedra}"><a href="${basePortal()}/portal">Ir al portal</a></p></section></main></body></html>`;
   return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
@@ -282,7 +298,7 @@ async function juntarAlertas(sb: SupabaseClient, orgIds: string[], hoy: string, 
       alertas.push({
         organizacion_id: s.organizacion_id,
         clave: `alerta:firma:${s.id}:${dia}`,
-        texto: `<a href="${base}/portal/firmas/${s.id}" style="${ENLACE}">${escapar(`${s.codigo} · ${s.titulo}`)}</a>: el envío a firma vence ${cuando(dia, hoy)} y ${faltan === 1 ? 'falta 1 firma' : `faltan ${faltan} firmas`}.`,
+        texto: `El envío a firma <a href="${base}/portal/firmas/${s.id}" style="${ENLACE}">${escapar(`${s.codigo} · ${s.titulo}`)}</a> vence ${cuando(dia, hoy)} y ${faltan === 1 ? 'falta 1 firma' : `faltan ${faltan} firmas`}.`,
         soloTitular: false,
       });
     }
@@ -304,6 +320,29 @@ async function juntarAlertas(sb: SupabaseClient, orgIds: string[], hoy: string, 
       soloTitular: true,
     });
   }
+
+  // Pago completo: lo pagado vence en 7 días o mañana y todavía no hay débito para la cuota posterior.
+  const { data: cuotas } = await sb
+    .from('abonos')
+    .select('id, concepto, proximo_cobro, organizacion_id, monto_posterior, moneda, al_mep')
+    .eq('modalidad', 'pago_completo')
+    .eq('etapa', 'posterior')
+    .is('plan_id', null)
+    .eq('estado', 'activo')
+    .gte('proximo_cobro', new Date(`${hoy}T00:00:00-03:00`).toISOString())
+    .lte('proximo_cobro', new Date(`${en7}T23:59:59-03:00`).toISOString())
+    .in('organizacion_id', orgIds);
+  for (const a of cuotas ?? []) {
+    const dia = diaDe(new Date(a.proximo_cobro));
+    const umbral = dia <= manana ? 1 : 7;
+    const monto = `${a.al_mep ? 'USD' : a.moneda} ${Number(a.monto_posterior).toLocaleString('es-AR')}`;
+    alertas.push({
+      organizacion_id: a.organizacion_id,
+      clave: `alerta:cuota:${a.id}:${dia}:${umbral}`,
+      texto: `El pago completo de <a href="${base}/portal/pagos" style="${ENLACE}">${escapar(a.concepto)}</a> cubre hasta ${cuando(dia, hoy)}. Autorizá en Pagos el débito de ${monto} por mes${a.al_mep ? ' al dólar cripto' : ''} para seguir sin cortes.`,
+      soloTitular: true,
+    });
+  }
   return alertas;
 }
 
@@ -312,12 +351,14 @@ function mailAlertas(p: Persona, empresa: string, items: string[], base: string)
     asunto: `${items.length === 1 ? 'Un vencimiento' : `${items.length} vencimientos`} en los próximos días · ${empresa}`,
     html: plantillaMail({
       seccion: 'Alertas',
-      titulo: 'Hay vencimientos cerca',
+      titulo: 'Hay vencimientos cerca.',
+      resalte: 'vencimientos cerca.',
       anticipo: 'Lo que vence en los próximos días en el portal de FIRMA.',
-      parrafos: [hola(p), `Esto vence pronto en <strong>${escapar(empresa)}</strong>:`],
+      parrafos: [hola(p), `Esto vence pronto en <strong>${escapar(empresa)}</strong>. Si algo ya está resuelto, contanos por el chat del asunto y lo cerramos.`],
       bloques: [{ titulo: 'Vencimientos', items }],
       boton: { texto: 'Ir al portal', url: `${base}/portal` },
-      pie: 'Te avisamos una semana antes y el día anterior. Si algo ya está resuelto, contanos por el chat del asunto.',
+      pie: 'Te avisamos una semana antes y el día anterior.',
+      firma: true,
     }),
   };
 }
@@ -342,7 +383,7 @@ interface DatosSemana {
   asuntos: { id: string; codigo: string | null; titulo: string; estado: string; vence_en: string | null; cerrado_en: string | null }[];
   novedades: Map<string, number>;
   sobres: { id: string; codigo: string; titulo: string; estado: string; vence_en: string; completado_en: string | null }[];
-  documentos: { areas: string[] | null }[];
+  documentos: { areas: string[] | null; equipo_miembro_id?: string | null }[];
   abonos: { concepto: string; vigente_hasta: string }[];
 }
 
@@ -351,7 +392,7 @@ async function datosSemana(sb: SupabaseClient, orgId: string, hoy: string, domin
     sb.from('asuntos').select('id, codigo, titulo, estado, vence_en, cerrado_en').eq('organizacion_id', orgId).or(`estado.neq.finalizado,cerrado_en.gte."${desde}"`),
     sb.from('asunto_novedades').select('asunto_id').eq('organizacion_id', orgId).eq('interna', false).gte('creado_en', desde),
     sb.from('firma_sobres').select('id, codigo, titulo, estado, vence_en, completado_en').eq('organizacion_id', orgId).or(`estado.eq.en_curso,completado_en.gte."${desde}"`),
-    sb.from('documentos').select('areas').eq('organizacion_id', orgId).eq('activo', true).gte('creado_en', desde),
+    sb.from('documentos').select('*').eq('organizacion_id', orgId).eq('activo', true).gte('creado_en', desde),
     sb.from('abonos').select('concepto, vigente_hasta').eq('organizacion_id', orgId).not('estado', 'in', '(cancelado,borrador)').gte('vigente_hasta', hoy).lte('vigente_hasta', domingo),
   ]);
   const cuenta = new Map<string, number>();
@@ -364,7 +405,7 @@ function idYoutube(url: string): string | null {
   return url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/)?.[1] ?? null;
 }
 
-const ROTULO = 'color:#6B6553;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase';
+const ROTULO = `color:${COLOR.piedra};font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;font-stretch:125%`;
 
 function bloqueNewsletter(n: Newsletter): { titulo: string; items: string[] } {
   const items: string[] = [];
@@ -372,88 +413,107 @@ function bloqueNewsletter(n: Newsletter): { titulo: string; items: string[] } {
     const url = escapar(n.video_url);
     const id = idYoutube(n.video_url);
     const miniatura = id
-      ? `<a href="${url}"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" width="516" alt="${escapar(n.video_titulo)}" style="display:block;width:100%;max-width:516px;height:auto;border:0;margin:4px 0 12px"></a>`
+      ? `<a href="${url}"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" width="520" alt="${escapar(n.video_titulo)}" style="display:block;width:100%;max-width:520px;height:auto;border:0;border-radius:14px;margin:6px 0 12px"></a>`
       : '';
     items.push(`<span style="${ROTULO}">Video</span><br>${miniatura}<a href="${url}" style="${ENLACE}">&#9654; ${escapar(n.video_titulo)}</a>`);
   }
   if (n.articulo_url && n.articulo_titulo) {
     const url = escapar(n.articulo_url);
-    const bajada = n.articulo_bajada ? `<br><span style="color:#6B6553">${escapar(n.articulo_bajada)}</span>` : '';
-    items.push(`<span style="${ROTULO}">Artículo</span><br><a href="${url}" style="${ENLACE}">${escapar(n.articulo_titulo)}</a>${bajada}<br><a href="${url}" style="color:#173A2F;font-size:13px">Leer el artículo &rarr;</a>`);
+    const bajada = n.articulo_bajada ? `<br><span style="color:${COLOR.piedra}">${escapar(n.articulo_bajada)}</span>` : '';
+    items.push(`<span style="${ROTULO}">Artículo</span><br><a href="${url}" style="${ENLACE}">${escapar(n.articulo_titulo)}</a>${bajada}<br><a href="${url}" style="color:${COLOR.tinta};font-size:13px;font-weight:600">Leer el artículo &rarr;</a>`);
   }
   return { titulo: 'Novedades', items };
 }
 
+/** Un negocio del que la persona es miembro, con su rol ahí y los datos de la semana si ve asuntos. */
+interface NegocioLunes {
+  empresa: string;
+  rol: string;
+  areas: string[] | null;
+  datos: DatosSemana | null;
+}
+
 /**
- * El mail de los lunes de una persona: la newsletter para todos y, para quien
- * ve asuntos (con `d`), los vencimientos de la semana y un resumen corto. Null
- * si no hay nada que contarle.
+ * El mail de los lunes de una persona: la newsletter una sola vez y, por cada
+ * negocio en el que ve asuntos, los vencimientos de la semana y un resumen
+ * corto. Quien está en dos negocios recibe un mail con los dos. Null si no
+ * hay nada que contarle.
  */
 function mailLunes(
-  p: Pick<Persona, 'nombre' | 'rol' | 'areas'>,
-  empresa: string,
+  p: Pick<Persona, 'nombre'>,
+  negocios: NegocioLunes[],
   n: Newsletter | null,
-  d: DatosSemana | null,
   hoy: string,
   lunes: string,
   base: string,
   baja: string,
 ): { asunto: string; html: string } | null {
-  const completo = d !== null && ROLES_ASUNTOS.includes(p.rol);
   const domingo = sumarDias(lunes, 6);
   const enlaceAsunto = (a: DatosSemana['asuntos'][number]) =>
     `<a href="${base}/portal/asuntos/${a.id}" style="${ENLACE}">${escapar(`${a.codigo ? `${a.codigo} · ` : ''}${a.titulo}`)}</a>`;
+  const completos = negocios.filter((g) => g.datos !== null && ROLES_ASUNTOS.includes(g.rol));
+  const varios = completos.length > 1;
 
-  const vencimientos: string[] = [];
-  const resumen: string[] = [];
+  const bloques: { titulo: string; items: string[] }[] = [];
   let esperan = 0;
-  if (completo && d) {
+  for (const g of completos) {
+    const d = g.datos as DatosSemana;
+    const vencimientos: string[] = [];
+    const resumen: string[] = [];
     const abiertos = d.asuntos.filter((a) => a.estado !== 'finalizado');
     for (const a of abiertos.filter((x) => x.vence_en && x.vence_en >= hoy && x.vence_en <= domingo).sort((x, y) => (x.vence_en as string).localeCompare(y.vence_en as string)))
       vencimientos.push(`${enlaceAsunto(a)} vence ${cuando(a.vence_en as string, hoy)}.`);
     for (const s of d.sobres.filter((x) => x.estado === 'en_curso')) {
       const dia = diaDe(new Date(s.vence_en));
-      if (dia >= hoy && dia <= domingo) vencimientos.push(`<a href="${base}/portal/firmas/${s.id}" style="${ENLACE}">${escapar(`${s.codigo} · ${s.titulo}`)}</a>: el envío a firma vence ${cuando(dia, hoy)}.`);
+      if (dia >= hoy && dia <= domingo) vencimientos.push(`El envío a firma <a href="${base}/portal/firmas/${s.id}" style="${ENLACE}">${escapar(`${s.codigo} · ${s.titulo}`)}</a> vence ${cuando(dia, hoy)}.`);
     }
-    if (p.rol === 'titular') for (const a of d.abonos) vencimientos.push(`El abono <strong>${escapar(a.concepto)}</strong> termina ${cuando(a.vigente_hasta, hoy)}.`);
+    if (g.rol === 'titular') for (const a of d.abonos) vencimientos.push(`El abono <strong>${escapar(a.concepto)}</strong> termina ${cuando(a.vigente_hasta, hoy)}.`);
 
     const enEspera = abiertos.filter((a) => a.estado === 'espera_cliente');
-    esperan = enEspera.length;
+    esperan += enEspera.length;
     if (abiertos.length)
-      resumen.push(`${plural(abiertos.length, 'asunto abierto', 'asuntos abiertos')}.${esperan ? ` ${esperan === 1 ? 'Uno espera' : `${esperan} esperan`} tu respuesta: ${enEspera.map(enlaceAsunto).join(', ')}.` : ''}`);
+      resumen.push(`${plural(abiertos.length, 'asunto abierto', 'asuntos abiertos')}.${enEspera.length ? ` ${enEspera.length === 1 ? 'Uno espera' : `${enEspera.length} esperan`} tu respuesta, ${enEspera.map(enlaceAsunto).join(', ')}.` : ''}`);
     const conNovedades = abiertos.filter((a) => d.novedades.get(a.id)).length;
     if (conNovedades) resumen.push(`${plural(conNovedades, 'asunto tuvo', 'asuntos tuvieron')} novedades esta semana.`);
     const finalizados = d.asuntos.length - abiertos.length;
     if (finalizados) resumen.push(`${plural(finalizados, 'asunto quedó finalizado', 'asuntos quedaron finalizados')}.`);
     const enCurso = d.sobres.filter((s) => s.estado === 'en_curso').length;
     const completados = d.sobres.filter((s) => s.estado === 'completado').length;
-    if (enCurso || completados) resumen.push(`Firmas: ${[enCurso && `${enCurso} en curso`, completados && plural(completados, 'completada', 'completadas')].filter(Boolean).join(' y ')}.`);
+    if (enCurso || completados)
+      resumen.push(`${[enCurso && plural(enCurso, 'firma en curso', 'firmas en curso'), completados && plural(completados, 'firma completada', 'firmas completadas')].filter(Boolean).join(' y ')}.`);
     // Los mismos documentos que la persona ve en el portal, como en el aviso de documento nuevo.
-    const documentos = d.documentos.filter((doc) => !doc.areas?.length || p.rol === 'titular' || (p.areas ?? []).some((a) => (doc.areas ?? []).includes(a))).length;
+    const documentos = d.documentos.filter((doc) =>
+      doc.equipo_miembro_id
+        ? g.rol === 'titular' || (g.areas ?? []).some((a) => a === 'legales' || a === 'operaciones')
+        : !doc.areas?.length || g.rol === 'titular' || (g.areas ?? []).some((a) => (doc.areas ?? []).includes(a)),
+    ).length;
     if (documentos) resumen.push(`${plural(documentos, 'documento nuevo', 'documentos nuevos')} en el portal.`);
+
+    const de = varios ? ` · ${g.empresa}` : '';
+    bloques.push({ titulo: `Vencimientos de esta semana${de}`, items: vencimientos }, { titulo: `Tu semana en resumen${de}`, items: resumen });
   }
 
-  if (!n && !vencimientos.length && !resumen.length) return null;
+  if (!n && !bloques.some((b) => b.items.length)) return null;
   const destacado = n?.video_titulo ?? n?.articulo_titulo;
+  const nombres = (lista: NegocioLunes[]) => lista.map((g) => `<strong>${escapar(g.empresa)}</strong>`).join(lista.length === 2 ? ' y ' : ', ');
+  const todas = negocios.map((g) => escapar(g.empresa)).join(negocios.length === 2 ? ' y ' : ', ');
 
   return {
     asunto: esperan
       ? `${esperan === 1 ? 'Un asunto espera' : `${esperan} asuntos esperan`} tu respuesta · Tu semana en FIRMA`
       : destacado
         ? `${destacado} · Novedades de FIRMA`
-        : `Tu semana en FIRMA · ${empresa}`,
+        : `Tu semana en FIRMA · ${completos.map((g) => g.empresa).join(', ')}`,
     html: plantillaMail({
       seccion: n ? 'Newsletter' : 'Resumen semanal',
-      titulo: completo ? 'Tu semana en FIRMA' : 'Novedades de FIRMA',
+      titulo: completos.length ? 'Tu semana en FIRMA.' : 'Novedades de FIRMA.',
+      resalte: completos.length ? 'Tu semana' : 'Novedades',
       anticipo: destacado ?? 'Vencimientos y resumen de la semana.',
-      parrafos: [hola(p), completo ? `Lo nuevo de FIRMA y cómo viene la semana de <strong>${escapar(empresa)}</strong> en el portal.` : 'Esto es lo que preparamos para vos esta semana.'],
-      bloques: [
-        ...(n ? [bloqueNewsletter(n)] : []),
-        { titulo: 'Vencimientos de esta semana', items: vencimientos },
-        { titulo: 'Tu semana en resumen', items: resumen },
-      ],
-      boton: completo ? { texto: esperan ? 'Responder en el portal' : 'Ir al portal', url: `${base}/portal/asuntos` } : undefined,
-      pie: `Te llega los lunes porque tenés acceso al portal de ${escapar(empresa)}. <a href="${escapar(baja)}" style="color:#6B6553">Dejar de recibir este mail</a>.`,
+      parrafos: [hola(p), completos.length ? `Lo nuevo de FIRMA y cómo viene la semana de ${nombres(completos)} en el portal.` : 'Esto es lo que preparamos para vos esta semana.'],
+      bloques: [...(n ? [bloqueNewsletter(n)] : []), ...bloques],
+      boton: completos.length ? { texto: esperan ? 'Responder en el portal' : 'Ir al portal', url: `${base}/portal/asuntos` } : undefined,
+      pie: `Te llega los lunes porque tenés acceso al portal de ${todas}. <a href="${escapar(baja)}" style="color:${COLOR.piedra}">Dejar de recibir este mail</a>.`,
+      firma: true,
     }),
   };
 }
@@ -474,7 +534,7 @@ async function mandarPrueba(sb: SupabaseClient, request: Request): Promise<Respo
   if (!UUID.test(id)) return error('Falta la newsletter.');
   const { data: n } = await sb.from('newsletters').select('*').eq('id', id).maybeSingle();
   if (!n) return error('No existe esa newsletter.', 404);
-  const mail = mailLunes({ nombre: yo.nombre, rol: 'closer', areas: [] }, 'tu empresa', n as Newsletter, null, diaDe(new Date()), n.semana, basePortal(), baja) as { asunto: string; html: string };
+  const mail = mailLunes({ nombre: yo.nombre }, [{ empresa: 'tu empresa', rol: 'closer', areas: [], datos: null }], n as Newsletter, diaDe(new Date()), n.semana, basePortal(), baja) as { asunto: string; html: string };
   const fallo = await mandar(yo.email, `[Prueba] ${mail.asunto}`, mail.html);
   return fallo ? error(fallo, 502) : json({ ok: true });
 }
@@ -483,25 +543,80 @@ async function mandarPrueba(sb: SupabaseClient, request: Request): Promise<Respo
 /* Tarea diaria                                                           */
 /* -------------------------------------------------------------------- */
 
+/**
+ * Notificación de la mañana con los onboardings del día de cada empresa, al
+ * account manager responsable de cada cliente del CRM. Los clientes sin
+ * responsable (o con uno sin usuario en el portal) van a los CSM de la
+ * empresa y, si no hay, al titular. Una vez por empresa y día. Sin nombres
+ * de clientes: el detalle está en Inicio.
+ */
+async function avisarOnboardings(sb: SupabaseClient, orgIds: string[], hoy: string): Promise<number> {
+  if (!pushDisponible() || !orgIds.length) return 0;
+  const desde = new Date(`${hoy}T00:00:00-03:00`).toISOString();
+  const hasta = new Date(`${sumarDias(hoy, 1)}T00:00:00-03:00`).toISOString();
+  const { data: clientes } = await sb
+    .from('crm_clientes')
+    .select('organizacion_id, responsable_id, fecha_onboarding')
+    .in('organizacion_id', orgIds)
+    .gte('fecha_onboarding', desde)
+    .lt('fecha_onboarding', hasta);
+  const filas = (clientes ?? []) as { organizacion_id: string; responsable_id: string | null; fecha_onboarding: string }[];
+  if (!filas.length) return 0;
+
+  const conOnboarding = [...new Set(filas.map((f) => f.organizacion_id))];
+  const libres = await reservar(sb, conOnboarding.map((o) => `push-onboardings:${o}:${hoy}`));
+  const responsables = [...new Set(filas.map((f) => f.responsable_id).filter((x): x is string => !!x))];
+  const { data: equipo } = responsables.length ? await sb.from('equipo_miembros').select('id, usuario_id').in('id', responsables).eq('activo', true) : { data: [] };
+  const usuarioDe = new Map(((equipo ?? []) as { id: string; usuario_id: string | null }[]).map((e) => [e.id, e.usuario_id]));
+  const gente = await genteDe(sb, conOnboarding, ['csm', 'titular']);
+
+  let avisados = 0;
+  for (const org of conOnboarding) {
+    if (!libres.has(`push-onboardings:${org}:${hoy}`)) continue;
+    const porUsuario = new Map<string, number>();
+    for (const f of filas.filter((x) => x.organizacion_id === org)) {
+      let destino = [f.responsable_id ? usuarioDe.get(f.responsable_id) : null].filter((x): x is string => !!x);
+      if (!destino.length) destino = gente.filter((g) => g.organizacion_id === org && g.rol === 'csm').map((g) => g.id);
+      if (!destino.length) destino = gente.filter((g) => g.organizacion_id === org && g.rol === 'titular').map((g) => g.id);
+      for (const u of destino) porUsuario.set(u, (porUsuario.get(u) ?? 0) + 1);
+    }
+    for (const [usuario, n] of porUsuario) {
+      avisados += await enviarPush(sb, [usuario], {
+        titulo: n === 1 ? 'Hoy tenés un onboarding' : `Hoy tenés ${n} onboardings`,
+        cuerpo: 'Revisá en el portal que cada cliente tenga su contrato firmado.',
+        url: '/portal',
+        etiqueta: `onboardings-${hoy}`,
+      });
+    }
+  }
+  return avisados;
+}
+
 async function tareaDiaria(sb: SupabaseClient, forzarResumen: boolean): Promise<Response> {
   const inicio = Date.now();
   const sinTiempo = () => Date.now() - inicio > TIEMPO_MS;
   const base = basePortal();
   const hoy = diaDe(new Date());
-  const resultado = { alertas: 0, mails_alertas: 0, lunes: 0, pendientes: 0, errores: [] as string[] };
+  const resultado = { alertas: 0, mails_alertas: 0, lunes: 0, pendientes: 0, push_onboardings: 0, errores: [] as string[] };
 
   const { data: orgs } = await sb.from('organizaciones').select('id, nombre').eq('activa', true).eq('demo', false);
   const empresas = new Map((orgs ?? []).map((o) => [o.id as string, o.nombre as string]));
   const orgIds = [...empresas.keys()];
   if (!orgIds.length) return json({ ok: true, ...resultado });
 
-  const { data: gente } = await sb
-    .from('perfiles')
-    .select('id, email, nombre, rol, organizacion_id, areas, resumen_semanal')
-    .eq('activo', true)
-    .in('rol', ROLES_EMPRESA)
-    .in('organizacion_id', orgIds);
-  const personas = (gente ?? []) as Persona[];
+  // Onboardings del día: notificación al account manager. Si falla, los mails salen igual.
+  try {
+    resultado.push_onboardings = await avisarOnboardings(sb, orgIds, hoy);
+  } catch (e) {
+    resultado.errores.push(`Onboardings: ${(e as Error).message}`);
+  }
+
+  // Una fila por persona y negocio, por sus membresías activas: quien está en dos negocios recibe lo de los dos.
+  const miembros = await genteDe(sb, orgIds, ROLES_EMPRESA);
+  const ids = [...new Set(miembros.map((m) => m.id))];
+  const { data: preferencias } = ids.length ? await sb.from('perfiles').select('id, resumen_semanal').in('id', ids) : { data: [] };
+  const suscripto = new Map(((preferencias ?? []) as { id: string; resumen_semanal: boolean }[]).map((x) => [x.id, x.resumen_semanal]));
+  const personas: Persona[] = miembros.map((m) => ({ ...m, resumen_semanal: suscripto.get(m.id) ?? false }));
 
   // Alertas: se reservan por empresa justo antes de mandar, así lo que no entra hoy sale mañana.
   const alertas = await juntarAlertas(sb, orgIds, hoy, base);
@@ -534,9 +649,10 @@ async function tareaDiaria(sb: SupabaseClient, forzarResumen: boolean): Promise<
         `${plural(total, 'vencimiento', 'vencimientos')} de clientes en los próximos días`,
         plantillaMail({
           seccion: 'Alertas',
-          titulo: 'Vencimientos de clientes',
+          titulo: 'Vencimientos de clientes.',
+          resalte: 'de clientes.',
           anticipo: [...paraFirma.keys()].join(', '),
-          parrafos: [hola(d), 'Estos son los vencimientos que hoy se avisaron a cada empresa:'],
+          parrafos: [hola(d), 'Estos son los vencimientos que hoy se avisaron a cada empresa.'],
           bloques: [...paraFirma].map(([empresa, items]) => ({ titulo: empresa, items })),
           boton: { texto: 'Ver asuntos', url: `${base}/portal/asuntos` },
         }),
@@ -553,27 +669,35 @@ async function tareaDiaria(sb: SupabaseClient, forzarResumen: boolean): Promise<
   if (newsletter) {
     const domingo = sumarDias(lunes, 6);
     const desde = new Date(Date.now() - 7 * 86_400_000).toISOString();
-    for (const orgId of orgIds) {
-      const suscriptos = personas.filter((p) => p.organizacion_id === orgId && p.resumen_semanal);
-      if (!suscriptos.length) continue;
+    // Los datos de cada negocio se leen una vez, la primera vez que hacen falta.
+    const semanas = new Map<string, Promise<DatosSemana>>();
+    const datosDe = (orgId: string) => {
+      if (!semanas.has(orgId)) semanas.set(orgId, datosSemana(sb, orgId, hoy, domingo, desde));
+      return semanas.get(orgId) as Promise<DatosSemana>;
+    };
+    const porPersona = new Map<string, Persona[]>();
+    for (const p of personas.filter((x) => x.resumen_semanal)) porPersona.set(p.id, [...(porPersona.get(p.id) ?? []), p]);
+    for (const filas of porPersona.values()) {
       if (sinTiempo()) {
-        resultado.pendientes += suscriptos.length;
+        resultado.pendientes++;
         continue;
       }
-      const datos = suscriptos.some((p) => ROLES_ASUNTOS.includes(p.rol)) ? await datosSemana(sb, orgId, hoy, domingo, desde) : null;
-      for (const p of suscriptos) {
-        if (sinTiempo()) {
-          resultado.pendientes++;
-          continue;
-        }
-        const baja = enlaceBaja(p.id) as string;
-        const mail = mailLunes(p, empresas.get(orgId) ?? 'Tu empresa', newsletter, datos, hoy, lunes, base, baja);
-        if (!mail) continue;
-        if (!(await reservar(sb, [`resumen:${p.id}:${lunes}`])).size) continue;
-        const fallo = await mandar(p.email, mail.asunto, mail.html, { 'List-Unsubscribe': `<${baja}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' });
-        if (fallo) resultado.errores.push(`Lunes a ${p.email}: ${fallo}`);
-        else resultado.lunes++;
-      }
+      const p = filas[0];
+      const negocios: NegocioLunes[] = [];
+      for (const f of filas)
+        negocios.push({
+          empresa: empresas.get(f.organizacion_id) ?? 'Tu empresa',
+          rol: f.rol,
+          areas: f.areas,
+          datos: ROLES_ASUNTOS.includes(f.rol) ? await datosDe(f.organizacion_id) : null,
+        });
+      const baja = enlaceBaja(p.id) as string;
+      const mail = mailLunes(p, negocios, newsletter, hoy, lunes, base, baja);
+      if (!mail) continue;
+      if (!(await reservar(sb, [`resumen:${p.id}:${lunes}`])).size) continue;
+      const fallo = await mandar(p.email, mail.asunto, mail.html, { 'List-Unsubscribe': `<${baja}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' });
+      if (fallo) resultado.errores.push(`Lunes a ${p.email}: ${fallo}`);
+      else resultado.lunes++;
     }
     if (!newsletter.enviada_en && resultado.lunes) await sb.from('newsletters').update({ enviada_en: new Date().toISOString() }).eq('id', newsletter.id);
   }
@@ -593,6 +717,8 @@ export async function GET(request: Request): Promise<Response> {
 
   const clave = process.env.CRON_SECRET;
   if (!clave || !iguales(request.headers.get('authorization') || '', `Bearer ${clave}`)) return error('No autorizado.', 401);
+  // Abonos en cuotas y en pesos al dólar cripto. Corre en su propia función, sin demorar los mails.
+  waitUntil(fetch(`${basePortal()}/api/pagos/gestionar`, { headers: { authorization: `Bearer ${clave}` }, signal: AbortSignal.timeout(55_000) }).catch(() => undefined));
   if (!process.env.PORTAL_CLAVE_AVISOS) return error('El servidor no tiene configurada PORTAL_CLAVE_AVISOS.', 500);
   if (!mailDisponible()) return error('El envío de mails no está configurado.', 503);
   try {

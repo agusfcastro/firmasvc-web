@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, Check, Eraser, FileText, PenLine, ShieldCheck, ShieldX, Type, X } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ArrowDown, Check, FileText, PenLine, ShieldCheck, ShieldX, Type, X } from 'lucide-react';
 import { Button } from '../Button';
-import { Aviso, Campo, Etiqueta, claseInput } from '../portal/ui';
+import { Aviso, Campo, Etiqueta, claseInput } from '../uiClasica';
 import { ESTADO_FIRMANTE, MarcoPublico, fechaHora, llamarFirma, usePaginaPrivada } from './comun';
 import { Visor } from './Visor';
+import { Lienzo, nombreComoImagen } from './Lienzo';
 
 /**
  * Página pública donde cada firmante lee y firma. /firmar/<enlace personal>
@@ -40,176 +41,20 @@ interface Datos {
 }
 
 /* ------------------------------------------------------------------ */
-/* Lienzo para dibujar la firma                                        */
-/* ------------------------------------------------------------------ */
-const ANCHO_LIENZO = 640;
-const ALTO_LIENZO = 220;
-
-const Lienzo: React.FC<{ alCambiar: (png: string | null) => void }> = ({ alCambiar }) => {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const dibujando = useRef(false);
-  const ultimo = useRef<{ x: number; y: number } | null>(null);
-  const trazos = useRef(0);
-
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    const escala = 2;
-    c.width = ANCHO_LIENZO * escala;
-    c.height = ALTO_LIENZO * escala;
-    const ctx = c.getContext('2d');
-    if (!ctx) return;
-    ctx.scale(escala, escala);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#1B1F1B';
-    ctx.lineWidth = 2.4;
-  }, []);
-
-  const punto = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) / r.width) * ANCHO_LIENZO, y: ((e.clientY - r.top) / r.height) * ALTO_LIENZO };
-  };
-
-  const empezar = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      /* algunos lápices no lo admiten y se dibuja igual */
-    }
-    dibujando.current = true;
-    ultimo.current = punto(e);
-    const ctx = ref.current?.getContext('2d');
-    if (ctx && ultimo.current) {
-      ctx.beginPath();
-      ctx.arc(ultimo.current.x, ultimo.current.y, 1.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#1B1F1B';
-      ctx.fill();
-    }
-  };
-
-  const mover = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!dibujando.current || !ultimo.current) return;
-    const ctx = ref.current?.getContext('2d');
-    if (!ctx) return;
-    const p = punto(e);
-    ctx.beginPath();
-    ctx.moveTo(ultimo.current.x, ultimo.current.y);
-    ctx.lineTo(p.x, p.y);
-    ctx.stroke();
-    ultimo.current = p;
-  };
-
-  const terminar = () => {
-    if (!dibujando.current) return;
-    dibujando.current = false;
-    trazos.current++;
-    alCambiar(ref.current ? recortar(ref.current) : null);
-  };
-
-  const borrar = () => {
-    const c = ref.current;
-    const ctx = c?.getContext('2d');
-    if (!c || !ctx) return;
-    ctx.clearRect(0, 0, ANCHO_LIENZO, ALTO_LIENZO);
-    trazos.current = 0;
-    alCambiar(null);
-  };
-
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="relative bg-white border border-[rgba(27,31,27,0.22)]">
-        <canvas
-          ref={ref}
-          aria-label="Espacio para dibujar tu firma"
-          className="block w-full touch-none cursor-crosshair"
-          style={{ aspectRatio: `${ANCHO_LIENZO} / ${ALTO_LIENZO}` }}
-          onPointerDown={empezar}
-          onPointerMove={mover}
-          onPointerUp={terminar}
-          onPointerLeave={terminar}
-          onPointerCancel={terminar}
-        />
-        <span aria-hidden="true" className="absolute left-6 right-6 bottom-[22%] border-b border-dashed border-[rgba(27,31,27,0.25)] pointer-events-none" />
-      </div>
-      <div className="flex items-center justify-between text-xs text-piedra">
-        <span>Dibujá con el dedo o el mouse.</span>
-        <button type="button" onClick={borrar} className="inline-flex items-center gap-1.5 font-medium text-tinta hover:text-bosque">
-          <Eraser size={14} aria-hidden="true" /> Borrar
-        </button>
-      </div>
-    </div>
-  );
-};
-
-/** PNG recortado a lo dibujado, con un margen. Vacío devuelve null. */
-function recortar(c: HTMLCanvasElement): string | null {
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  const { width, height } = c;
-  const datos = ctx.getImageData(0, 0, width, height).data;
-  let x0 = width;
-  let y0 = height;
-  let x1 = -1;
-  let y1 = -1;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      if (datos[(y * width + x) * 4 + 3] > 10) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-      }
-    }
-  }
-  // Un punto suelto no es una firma.
-  if (x1 < 0 || x1 - x0 < 40 || (x1 - x0) * (y1 - y0) < 2000) return null;
-  const m = 16;
-  x0 = Math.max(0, x0 - m);
-  y0 = Math.max(0, y0 - m);
-  x1 = Math.min(width, x1 + m);
-  y1 = Math.min(height, y1 + m);
-  const salida = document.createElement('canvas');
-  salida.width = x1 - x0;
-  salida.height = y1 - y0;
-  salida.getContext('2d')?.drawImage(c, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
-  return salida.toDataURL('image/png');
-}
-
-/** El nombre escrito se pasa a imagen para que la constancia lo muestre igual que se vio. */
-function nombreComoImagen(nombre: string): string | null {
-  const limpio = nombre.trim();
-  if (limpio.length < 2) return null;
-  const c = document.createElement('canvas');
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  const fuente = 'italic 400 88px "Snell Roundhand", "Segoe Script", "Brush Script MT", "Apple Chancery", Georgia, serif';
-  ctx.font = fuente;
-  const ancho = Math.ceil(ctx.measureText(limpio).width);
-  c.width = Math.min(2400, ancho + 64);
-  c.height = 150;
-  ctx.font = fuente;
-  ctx.fillStyle = '#1B1F1B';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(limpio, 32, 78, c.width - 64);
-  return c.toDataURL('image/png');
-}
-
-/* ------------------------------------------------------------------ */
 /* Pantalla final, después de firmar o rechazar                        */
 /* ------------------------------------------------------------------ */
 const PantallaFinal: React.FC<{ datos: Datos; rechazo: boolean }> = ({ datos, rechazo }) => {
   const { sobre, firmante } = datos;
   const completo = sobre.estado === 'completado';
   const Icono = rechazo ? ShieldX : ShieldCheck;
-  const tarjeta = 'w-full bg-white border border-[rgba(27,31,27,0.12)] shadow-[0_1px_3px_rgba(27,31,27,0.06)]';
+  const tarjeta = 'w-full bg-white border border-tinta/12 shadow-suave';
 
   return (
     <section className="bg-marfil min-h-[calc(100vh-170px)]">
       <div className="wrap max-w-[760px] mx-auto py-14 desk:py-20 flex flex-col items-center gap-8 text-center">
         <Icono size={64} strokeWidth={1.6} aria-hidden="true" className={rechazo ? 'text-piedra' : 'text-bosque'} />
         <div className="flex flex-col gap-4">
-          <h1 className="h2">{rechazo ? 'Rechazaste el documento' : '¡Firma completada!'}</h1>
+          <h1 className="h2">{rechazo ? 'Rechazaste el documento' : completo ? '¡Documento firmado!' : 'Tu firma quedó registrada'}</h1>
           <p className="text-[17px] leading-[1.6] text-piedra max-w-[56ch]">
             {rechazo
               ? `Le avisamos a ${sobre.emisor} y el envío quedó cerrado. No hace falta que hagas nada más.`
@@ -365,7 +210,17 @@ export const FirmarApp: React.FC<{ token: string }> = ({ token }) => {
         <div className="wrap max-w-[640px] py-20 flex flex-col gap-6">
           <h1 className="h2">No pudimos abrir el documento</h1>
           <Aviso tipo="error">{errorCarga}</Aviso>
-          <p className="text-piedra">Revisá que el enlace esté completo. Si lo copiaste del mail, abrilo directo desde el botón.</p>
+          <p className="text-piedra">
+            Si lo copiaste del mail, abrilo directo desde el botón del mail. Si igual no abre, pedile a quien te lo mandó un enlace nuevo. Lo
+            reenvía desde su portal en un minuto y el documento queda igual.
+          </p>
+          <p className="text-piedra">
+            ¿No sabés quién te lo mandó o no te responde?{' '}
+            <a href="mailto:agustin@firmasvc.com?subject=No%20puedo%20abrir%20un%20documento%20para%20firmar" className="text-tinta underline underline-offset-4">
+              Escribinos a FIRMA
+            </a>{' '}
+            y te ayudamos.
+          </p>
         </div>
       </MarcoPublico>
     );
@@ -403,13 +258,13 @@ export const FirmarApp: React.FC<{ token: string }> = ({ token }) => {
 
   return (
     <MarcoPublico conBarra={puedeFirmar}>
-      <section style={{ borderBottom: '1px solid rgba(27,31,27,0.12)' }}>
+      <section style={{ borderBottom: '1px solid color-mix(in srgb, var(--color-tinta) 12%, transparent)' }}>
         <div className="wrap pt-8 pb-7 desk:pt-12 desk:pb-9 flex flex-col gap-3 max-w-[900px] mx-auto">
           <p className="eyebrow text-piedra">{sobre.emisor} te envió para firmar</p>
           <h1 className="h2">{sobre.titulo}</h1>
           {sobre.mensaje && <p className="text-[17px] leading-[1.6] text-piedra max-w-[60ch] whitespace-pre-line">{sobre.mensaje}</p>}
           <p className="text-sm text-piedra">
-            Hola {firmante.nombre}. {puedeFirmar ? `Leé el documento acá abajo y firmalo cuando estés listo. Tenés tiempo hasta el ${fechaHora(sobre.vence_en)}.` : ''}
+            Hola {firmante.nombre}. {puedeFirmar ? `Leé el documento acá abajo y firmalo cuando estés listo. Tenés tiempo hasta el ${fechaHora(sobre.vence_en).replace(/\.$/, '')}.` : ''}
           </p>
         </div>
       </section>
@@ -427,7 +282,7 @@ export const FirmarApp: React.FC<{ token: string }> = ({ token }) => {
                 {datos.otros.map((o) => {
                   const e = ESTADO_FIRMANTE[o.estado] ?? ESTADO_FIRMANTE.pendiente;
                   return (
-                    <li key={`${o.orden}-${o.nombre}`} className="flex items-center justify-between gap-3 py-2.5 text-sm" style={{ borderBottom: '1px solid rgba(27,31,27,0.1)' }}>
+                    <li key={`${o.orden}-${o.nombre}`} className="flex items-center justify-between gap-3 py-2.5 text-sm border-b border-tinta/10">
                       <span>
                         {sobre.secuencial && <span className="tabular-nums text-piedra mr-2">{o.orden}.</span>}
                         {o.nombre}
@@ -448,7 +303,7 @@ export const FirmarApp: React.FC<{ token: string }> = ({ token }) => {
 
       {/* Barra fija para firmar, siempre a mano mientras se lee */}
       {puedeFirmar && !panel && (
-        <div className="fixed inset-x-0 bottom-0 z-40 bg-marfil" style={{ borderTop: '1px solid rgba(27,31,27,0.15)', boxShadow: '0 -8px 24px rgba(27,31,27,0.08)' }}>
+        <div className="fixed inset-x-0 bottom-0 z-40 bg-marfil" style={{ borderTop: '1px solid color-mix(in srgb, var(--color-tinta) 15%, transparent)', boxShadow: '0 -8px 24px color-mix(in srgb, var(--color-tinta) 8%, transparent)' }}>
           <div className="wrap max-w-[900px] mx-auto py-3 tab:py-4 flex items-center gap-4">
             <p className="hidden tab:block flex-1 text-sm text-piedra">Cuando termines de leer, firmá desde acá.</p>
             <button type="button" onClick={() => abrir(true)} className="text-sm text-piedra underline underline-offset-4 hover:text-tinta whitespace-nowrap">
@@ -463,9 +318,9 @@ export const FirmarApp: React.FC<{ token: string }> = ({ token }) => {
 
       {/* Ventana para firmar o rechazar. En el celular ocupa toda la pantalla. */}
       {puedeFirmar && panel && (
-        <div className="fixed inset-0 z-50 flex tab:items-center tab:justify-center bg-[rgba(27,31,27,0.55)] tab:p-6" role="dialog" aria-modal="true" aria-label={rechazando ? 'Rechazar el documento' : 'Firmar el documento'} onMouseDown={(e) => e.target === e.currentTarget && setPanel(false)}>
+        <div className="fixed inset-0 z-50 flex tab:items-center tab:justify-center bg-tinta/55 tab:p-6" role="dialog" aria-modal="true" aria-label={rechazando ? 'Rechazar el documento' : 'Firmar el documento'} onMouseDown={(e) => e.target === e.currentTarget && setPanel(false)}>
           <div className="relative w-full tab:max-w-[520px] h-full tab:h-auto tab:max-h-[92vh] overflow-y-auto bg-marfil flex flex-col">
-            <div className="sticky top-0 z-10 bg-marfil flex items-center justify-between gap-4 px-6 py-4" style={{ borderBottom: '1px solid rgba(27,31,27,0.12)' }}>
+            <div className="sticky top-0 z-10 bg-marfil flex items-center justify-between gap-4 px-6 py-4 border-b border-tinta/12">
               <span className="eyebrow text-[11px] text-piedra">{rechazando ? 'Rechazar' : 'Firmar'} · {sobre.titulo}</span>
               <button type="button" onClick={() => setPanel(false)} aria-label="Volver al documento" className="w-9 h-9 inline-flex items-center justify-center hover:bg-marfil-oscuro shrink-0">
                 <X size={18} aria-hidden="true" />
@@ -484,7 +339,7 @@ export const FirmarApp: React.FC<{ token: string }> = ({ token }) => {
                       </p>
                     ) : !codigoEnviado ? (
                       <>
-                        <p className="text-[15px] leading-[1.6]">Te mandamos un código de 6 números a {firmante.email}.</p>
+                        <p className="text-[15px] leading-[1.6]">Para confirmar que sos vos, te mandamos un código de 6 números a {firmante.email} cuando toques el botón.</p>
                         <Button onClick={pedirCodigo} disabled={ocupado || !datos.mail} fullWidth>
                           {ocupado ? 'Enviando' : 'Mandarme el código'}
                         </Button>
@@ -539,13 +394,18 @@ export const FirmarApp: React.FC<{ token: string }> = ({ token }) => {
                   </div>
 
                   {modo === 'dibujada' ? (
-                    <Lienzo alCambiar={setDibujo} />
+                    <Lienzo
+                          alCambiar={(png) => {
+                            setDibujo(png);
+                            if (png) setError(null);
+                          }}
+                        />
                   ) : (
                     <div className="flex flex-col gap-3">
                       <Campo etiqueta="Tu nombre completo">
                         <input value={escrito} onChange={(e) => setEscrito(e.target.value.slice(0, 80))} className={claseInput} autoComplete="name" />
                       </Campo>
-                      <div className="bg-white border border-[rgba(27,31,27,0.22)] h-24 flex items-center px-6 overflow-hidden">
+                      <div className="bg-white border border-tinta/22 h-24 flex items-center px-6 overflow-hidden">
                         <span className="text-[40px] leading-none truncate" style={{ fontFamily: '"Snell Roundhand", "Segoe Script", "Brush Script MT", "Apple Chancery", Georgia, serif', fontStyle: 'italic' }}>
                           {escrito || ' '}
                         </span>
@@ -560,7 +420,7 @@ export const FirmarApp: React.FC<{ token: string }> = ({ token }) => {
                   )}
 
                   <label className="flex items-start gap-3 text-sm leading-[1.55] cursor-pointer">
-                    <input type="checkbox" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} className="mt-1 w-4 h-4 accent-[#173A2F] shrink-0" />
+                    <input type="checkbox" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} className="mt-1 w-4 h-4 accent-bosque shrink-0" />
                     <span>{datos.consentimiento}</span>
                   </label>
 

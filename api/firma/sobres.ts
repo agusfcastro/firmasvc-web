@@ -9,9 +9,13 @@
  *   crear       { borrador_ruta, original_nombre, titulo, mensaje?, secuencial?, vence_dias?, organizacion_id?, crm_cliente_id?, entrega?, firmantes[] }
  *               Con crm_cliente_id el envío queda atado a ese cliente del CRM de la
  *               misma empresa: al firmarse todos, el cliente pasa a Firmado.
+ *               Con equipo_miembro_id queda atado a esa persona del equipo de la misma
+ *               empresa y sale en Documentos › Contratos con tu equipo (migración 0064).
+ *               Lo ata solo quien genera contratos: FIRMA, el titular, Legales u Operaciones.
  *   enlaces     { sobre_id }               enlaces personales para mandar por otro medio
  *   recordar    { firmante_id }            reenvía la invitación
  *   corregir_email { firmante_id, email }  cambia el mail de quien no firmó. El enlace anterior deja de andar
+ *   extender    { sobre_id, dias }         plazo nuevo desde hoy, de 1 a 90 días. Reabre uno vencido y avisa a quienes faltan firmar
  *   anular      { sobre_id, motivo }
  *   descargar   { sobre_id, cual }         cual es original o final. Enlace que vence en dos minutos
  *   eliminar    { sobre_id }               solo FIRMA. Borra el envío con su registro, para los de prueba (migración 0028)
@@ -27,9 +31,10 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { FALTA_SEGUNDO_FACTOR, nivelDe } from '../_lib/nivel.js';
+import { SIN_ACCESO, SIN_CLIENTE_USUARIO, accesoVigente, clienteDelUsuario, genteDe } from '../_lib/acceso.js';
 import { enviarMail, mailDisponible, plantillaMail } from '../_lib/mail.js';
 import { PDFDocument } from 'pdf-lib';
-import { OPCIONALES, valoresDelContrato, type ClienteContrato, type PagoContrato } from '../_lib/variables.js';
+import { OPCIONALES, valoresDelContrato, valoresPropios, type ClienteContrato, type DefinicionVariable, type PagoContrato } from '../_lib/variables.js';
 import { completarWord, wordAPdf } from '../_lib/word.js';
 
 /* ==================================================================== */
@@ -66,8 +71,24 @@ interface Sobre {
   final_sha256: string | null;
   error_sellado: string | null;
   crm_cliente_id: string | null;
-  /** Por enlace no salen invitaciones y se firma sin código por mail. Sin la migración 0027 no viene. */
-  entrega?: 'mail' | 'enlace';
+  /** Persona del equipo de la empresa a la que corresponde el contrato. Sin la migración 0064 no viene. */
+  equipo_miembro_id?: string | null;
+  /**
+   * Por enlace no salen invitaciones y se firma sin código por mail. Sin la migración 0027 no viene.
+   * portal es un recibo que firma quien lo emite, con su sesión (migración 0055).
+   */
+  entrega?: 'mail' | 'enlace' | 'portal';
+  /** Dónde va la imagen de la firma dentro del documento, en puntos del PDF. Sin la migración 0055 no viene. */
+  lugar_firma?: LugarFirma | null;
+}
+
+interface LugarFirma {
+  /** Desde 0. */
+  pagina: number;
+  x: number;
+  y: number;
+  ancho: number;
+  alto: number;
 }
 
 interface Firmante {
@@ -193,6 +214,14 @@ function fechaHora(iso: string | null): string {
   return `${f} (hora de Buenos Aires)`;
 }
 
+/** Fecha de vencimiento para leer en un mail. Por ejemplo, viernes 6 de noviembre a las 18:00 (hora de Buenos Aires). */
+function venceElDia(iso: string): string {
+  const d = new Date(iso);
+  const dia = new Intl.DateTimeFormat('es-AR', { timeZone: ZONA, weekday: 'long', day: 'numeric', month: 'long' }).format(d).replace(',', '');
+  const hora = new Intl.DateTimeFormat('es-AR', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+  return `${dia} a las ${hora} (hora de Buenos Aires)`;
+}
+
 function enmascarar(email: string): string {
   const [usuario, dominio] = email.split('@');
   if (!dominio) return email;
@@ -255,24 +284,29 @@ async function notificarFirmante(
 ): Promise<string | null> {
   const emisor = await nombreEmisor(sb, sobre);
   const responderA = await mailDelCreador(sb, sobre);
-  const parrafos = [
-    `Hola ${escapar(f.nombre)}.`,
-    `${escapar(emisor)} te envió <strong>${escapar(sobre.titulo)}</strong> para que lo leas y lo firmes de forma electrónica.`,
-  ];
-  if (sobre.mensaje) parrafos.push(`<em>${escapar(sobre.mensaje).replace(/\n/g, '<br>')}</em>`);
-  parrafos.push(
-    `Tenés tiempo hasta el ${escapar(fechaHora(sobre.vence_en))}.${sobre.entrega === 'enlace' ? '' : ' Para firmar te vamos a mandar un código a este mismo mail.'}`,
-  );
   const fallo = await enviarMail({
     nombreRemitente: emisor === 'FIRMA' ? 'FIRMA' : `${emisor} vía FIRMA`,
     para: [f.email],
     asunto: `${recordatorio ? 'Recordatorio. ' : ''}Firmá ${sobre.titulo}`,
     html: plantillaMail({
       seccion: 'Firma electrónica',
-      titulo: recordatorio ? 'Tenés un documento pendiente de firma' : 'Tenés un documento para firmar',
-      parrafos,
+      titulo: recordatorio ? 'Todavía falta tu firma.' : 'Tenés un documento para firmar.',
+      resalte: recordatorio ? 'tu firma.' : 'para firmar.',
+      anticipo: `${emisor} te mandó ${sobre.titulo} para firmar.`,
+      parrafos: [
+        `Hola ${escapar(f.nombre)}.`,
+        recordatorio
+          ? `${escapar(emisor)} te mandó <strong>${escapar(sobre.titulo)}</strong> y todavía no lo firmaste. Te lleva unos minutos desde el celular o la computadora.`
+          : `${escapar(emisor)} te mandó <strong>${escapar(sobre.titulo)}</strong> para que lo leas y lo firmes desde el celular o la computadora, sin imprimir ni instalar nada.`,
+      ],
+      cita: sobre.mensaje ? escapar(sobre.mensaje).replace(/\n/g, '<br>') : undefined,
+      datos: [
+        { rotulo: 'Lo envía', valor: escapar(emisor) },
+        { rotulo: 'Vence', valor: escapar(venceElDia(sobre.vence_en)) },
+      ],
+      nota: sobre.entrega === 'enlace' ? undefined : 'Antes de firmar te mandamos un código a este mail, para confirmar que sos vos.',
       boton: { texto: 'Revisar y firmar', url: enlaceFirmante(f) },
-      pie: 'El enlace es personal. No lo reenvíes. Si no esperabas este mail, ignoralo.',
+      pie: 'El enlace es personal, no lo reenvíes. Si no esperabas este mail, ignoralo.',
     }),
     responderA,
   });
@@ -302,6 +336,9 @@ interface Quien {
   email: string;
   rol: string;
   organizacion_id: string | null;
+  areas: string[];
+  /** Con su token: el envío o el cliente que pide se lee a través de las políticas. */
+  db: SupabaseClient;
 }
 
 /** Los mismos roles que ven contratos y documentos legales en el portal. Closer y setter no envían a firmar desde Firma electrónica. */
@@ -314,28 +351,37 @@ async function identificar(sb: SupabaseClient, request: Request): Promise<Quien 
   if (!token) return error('Sesión requerida.', 401);
   const { data, error: e } = await sb.auth.getUser(token);
   if (e || !data?.user) return error('Sesión inválida o vencida.', 401);
-  const { data: p } = await sb.from('perfiles').select('id, email, rol, organizacion_id, activo').eq('id', data.user.id).maybeSingle();
+  const { data: p } = await sb.from('perfiles').select('id, email, rol, organizacion_id, activo, areas').eq('id', data.user.id).maybeSingle();
   if (!p || !p.activo) return error('Tu cuenta no tiene acceso activo.', 403);
   if (!ROLES_CRM.includes(String(p.rol))) return error('Tu rol no tiene acceso a la firma electrónica.', 403);
   if (p.rol === 'admin' && nivelDe(token) !== 'aal2') return error(FALTA_SEGUNDO_FACTOR, 403);
-  if (p.rol !== 'admin') {
-    const { data: org } = await sb.from('organizaciones').select('activa').eq('id', p.organizacion_id).maybeSingle();
-    if (!org?.activa) return error('Tu empresa no tiene acceso activo.', 403);
-  }
-  return { id: p.id, email: p.email, rol: p.rol, organizacion_id: p.organizacion_id };
+  if (p.rol !== 'admin' && !(await accesoVigente(sb, p.id))) return error(SIN_ACCESO, 403);
+  const db = clienteDelUsuario(request);
+  if (!db) return error(SIN_CLIENTE_USUARIO, 500);
+  return { id: p.id, email: p.email, rol: p.rol, organizacion_id: p.organizacion_id, areas: Array.isArray(p.areas) ? (p.areas as string[]) : [], db };
 }
 
+/** Generan contratos y ven los del equipo: FIRMA, el titular y quien tiene el área Legales u Operaciones (CLAUDE.md, regla 1). */
+function generaContratos(q: Quien): boolean {
+  return q.rol === 'admin' || q.rol === 'titular' || q.areas.includes('legales') || q.areas.includes('operaciones');
+}
+
+/** Las mismas reglas que firma_sobre_visible (migración 0064). */
 function puedeOperar(q: Quien, s: Sobre): boolean {
   if (q.rol === 'admin') return true;
   if (!s.organizacion_id || s.organizacion_id !== q.organizacion_id) return false;
-  // Los contratos del CRM los sigue todo el equipo que ve al cliente.
-  return q.rol === 'titular' || s.creado_por === q.id || Boolean(s.crm_cliente_id);
+  if (q.rol === 'titular' || s.creado_por === q.id) return true;
+  // Los contratos del equipo traen honorarios y datos personales: no los sigue todo el equipo.
+  if (s.equipo_miembro_id) return generaContratos(q);
+  // Los contratos del CRM y los recibos firmados los sigue todo el equipo que usa el CRM.
+  return Boolean(s.crm_cliente_id) || s.entrega === 'portal';
 }
 
 async function cargarSobre(sb: SupabaseClient, q: Quien, id: unknown): Promise<Sobre | Response> {
   const sobreId = String(id || '');
   if (!UUID.test(sobreId)) return error('Envío inválido.');
-  const { data } = await sb.from('firma_sobres').select('*').eq('id', sobreId).maybeSingle();
+  // Lo filtran las políticas (firma_sobre_visible) y, además, puedeOperar.
+  const { data } = await q.db.from('firma_sobres').select('*').eq('id', sobreId).maybeSingle();
   if (!data || !puedeOperar(q, data as Sobre)) return error('No existe ese envío o no tenés acceso.', 404);
   return alDia(sb, data as Sobre);
 }
@@ -398,7 +444,8 @@ interface ContratoCrm {
 async function clienteCrm(sb: SupabaseClient, q: Quien, valor: unknown): Promise<ClienteCrm | Response> {
   const id = String(valor || '');
   if (!UUID.test(id)) return error('Falta el cliente.');
-  const { data } = await sb.from('crm_clientes').select('*').eq('id', id).maybeSingle();
+  // La vista devuelve DNI, teléfono y domicilio descifrados a quien puede ver el cliente.
+  const { data } = await q.db.from('crm_clientes_resumen').select('*').eq('id', id).maybeSingle();
   if (!data) return error('No existe ese cliente.', 404);
   if (q.rol !== 'admin' && data.organizacion_id !== q.organizacion_id) return error('No tenés acceso a este cliente.', 403);
   if (data.estado_firma === 'Baja') return error('El cliente está dado de baja.', 409);
@@ -455,16 +502,27 @@ async function crmVista(sb: SupabaseClient, q: Quien, cuerpo: Record<string, unk
     if (errBajar || !blob) throw new Error('No se pudo leer el modelo.');
     const { data: org } = await sb.from('organizaciones').select('nombre, razon_social').eq('id', cliente.organizacion_id).maybeSingle();
     const { data: pagos } = await sb.from('crm_pagos').select('monto, vencimiento, estado, creado_en').eq('cliente_id', cliente.id);
-    const valores = valoresDelContrato(cliente, (pagos ?? []) as PagoContrato[], org?.razon_social || org?.nombre || '', servicio?.nombre ?? null);
+    // Variables propias del negocio: las del negocio y las de la ficha del cliente.
+    const [{ data: defs }, { data: delNegocio }] = await Promise.all([
+      sb.from('org_variables_def').select('clave, ambito, tipo, obligatoria, activa').eq('organizacion_id', cliente.organizacion_id),
+      sb.from('org_variables_valor').select('clave, valor').eq('organizacion_id', cliente.organizacion_id),
+    ]);
+    const propias = valoresPropios(
+      (defs ?? []) as DefinicionVariable[],
+      Object.fromEntries(((delNegocio ?? []) as { clave: string; valor: unknown }[]).map((v) => [v.clave, v.valor])),
+      ((cliente as { datos_extra?: Record<string, unknown> }).datos_extra ?? {}) as Record<string, unknown>,
+    );
+    const valores = { ...propias.valores, ...valoresDelContrato(cliente, (pagos ?? []) as PagoContrato[], org?.razon_social || org?.nombre || '', servicio?.nombre ?? null) };
     const word = completarWord(new Uint8Array(await blob.arrayBuffer()), valores);
 
     const avisos: string[] = [];
-    const vacias = word.usadas.filter((v) => !valores[v]?.trim() && !OPCIONALES.has(v));
+    // Una variable que solo decide un tramo que compara también tiene que estar, si no ninguna opción sale en el contrato.
+    const vacias = [...new Set([...word.usadas, ...word.comparadas])].filter((v) => !valores[v]?.trim() && !OPCIONALES.has(v) && !propias.opcionales.has(v));
     for (const v of vacias) avisos.push(`Falta {{${v}}}. Completalo en la ficha y volvé a generar el contrato.`);
     const nombraEmpresa = ['CLIENTE', 'RAZON_SOCIAL_CLIENTE'].some((v) => word.usadas.includes(v) || word.condicionales.includes(v));
     if (cliente.tipo === 'empresa' && !nombraEmpresa)
       avisos.push('El cliente es una empresa y el modelo no nombra su razón social. Usá {{CLIENTE}} o {{RAZON_SOCIAL_CLIENTE}} para que figure como parte.');
-    for (const v of word.desconocidas) avisos.push(`El modelo usa {{${v}}}, que no es una variable del sistema. Quedó tal cual.`);
+    for (const v of word.desconocidas) avisos.push(`El modelo usa {{${v}}}, que no es una variable del sistema ni del negocio. Quedó tal cual.`);
     for (const v of word.sinCerrar) avisos.push(`El tramo {{#${v}}}…{{/${v}}} no abre y cierra en el mismo párrafo. Su marca quedó tal cual.`);
     if (word.usadas.length === 0 && word.condicionales.length === 0) avisos.push('El modelo no tiene variables {{...}}. Salió igual al original.');
 
@@ -507,15 +565,8 @@ function firmanteCliente(c: ClienteCrm): string {
 async function firmanteEmpresa(sb: SupabaseClient, orgId: string): Promise<{ nombre: string; email: string } | null> {
   const { data: org } = await sb.from('organizaciones').select('firmante_nombre, firmante_email').eq('id', orgId).maybeSingle();
   if (org?.firmante_email && org.firmante_nombre) return { nombre: org.firmante_nombre, email: org.firmante_email };
-  const { data: titular } = await sb
-    .from('perfiles')
-    .select('nombre, email')
-    .eq('organizacion_id', orgId)
-    .eq('rol', 'titular')
-    .eq('activo', true)
-    .order('creado_en')
-    .limit(1)
-    .maybeSingle();
+  // El titular más antiguo del negocio, aunque hoy esté trabajando en otro.
+  const [titular] = await genteDe(sb, [orgId], ['titular']);
   if (!titular?.email) return null;
   return { nombre: titular.nombre || titular.email, email: titular.email };
 }
@@ -559,6 +610,7 @@ async function crmEnviar(sb: SupabaseClient, q: Quien, request: Request, cuerpo:
       { nombre: empresa.nombre.slice(0, 160), email: empresa.email.toLowerCase(), pedir_documento: false, orden: 1 },
     ],
     crm_cliente_id: cliente.id,
+    equipo_miembro_id: null,
     entrega: entregaDe(cuerpo.entrega),
   });
   if (creado instanceof Response) return creado;
@@ -577,6 +629,7 @@ interface DatosSobre {
   emisor: 'firma' | 'cliente';
   firmantes: FirmanteNuevo[];
   crm_cliente_id: string | null;
+  equipo_miembro_id: string | null;
   entrega: 'mail' | 'enlace';
 }
 
@@ -636,6 +689,8 @@ async function crearSobre(sb: SupabaseClient, q: Quien, request: Request, d: Dat
       original_sha256: hash,
       original_paginas: paginas,
       crm_cliente_id: d.crm_cliente_id,
+      // Solo si va atado al equipo, así un envío común no depende de la migración 0064.
+      ...(d.equipo_miembro_id ? { equipo_miembro_id: d.equipo_miembro_id } : {}),
       // Solo si va por enlace, así un envío por mail no depende de la migración 0027.
       ...(d.entrega === 'enlace' ? { entrega: 'enlace' } : {}),
     })
@@ -661,6 +716,7 @@ async function crearSobre(sb: SupabaseClient, q: Quien, request: Request, d: Dat
     emisor: d.emisor,
     organizacion_id: d.organizacion_id,
     crm_cliente_id: d.crm_cliente_id,
+    ...(d.equipo_miembro_id ? { equipo_miembro_id: d.equipo_miembro_id } : {}),
     secuencial: d.secuencial,
     entrega: d.entrega,
     vence_en,
@@ -744,6 +800,19 @@ export async function POST(request: Request): Promise<Response> {
         if (cl.estado_firma === 'Baja') return error('El cliente está dado de baja.', 409);
       }
 
+      // Persona del equipo a la que corresponde el contrato, de la misma empresa y activa.
+      let equipo_miembro_id: string | null = null;
+      if (cuerpo.equipo_miembro_id) {
+        equipo_miembro_id = String(cuerpo.equipo_miembro_id);
+        if (!UUID.test(equipo_miembro_id)) return error('Persona del equipo inválida.');
+        if (!generaContratos(q)) return error('Los contratos con el equipo los mandan el titular y las áreas Legales u Operaciones.', 403);
+        if (!organizacion_id) return error('Un envío propio de FIRMA no se vincula al equipo de un cliente.');
+        if (crm_cliente_id) return error('Vinculá el envío a un cliente del CRM o a alguien del equipo, no a los dos.');
+        const { data: m } = await sb.from('equipo_miembros').select('organizacion_id, activo').eq('id', equipo_miembro_id).maybeSingle();
+        if (!m || m.organizacion_id !== organizacion_id) return error('Esa persona no es del equipo de la empresa del envío.');
+        if (!m.activo) return error('Esa persona está desactivada en el equipo.', 409);
+      }
+
       // El PDF lo subió el navegador a su carpeta de borradores. Acá se valida de verdad.
       const { data: blob, error: errBajar } = await sb.storage.from(BUCKET).download(borrador);
       if (errBajar || !blob) return error('No encontramos el PDF subido. Volvé a cargarlo.');
@@ -758,6 +827,7 @@ export async function POST(request: Request): Promise<Response> {
         emisor: q.rol === 'admin' ? 'firma' : 'cliente',
         firmantes,
         crm_cliente_id,
+        equipo_miembro_id,
         entrega: entregaDe(cuerpo.entrega),
       });
       if (creado instanceof Response) return creado;
@@ -853,6 +923,56 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     /* -------------------------------------------------------------- */
+    /* Extender el plazo                                               */
+    /* -------------------------------------------------------------- */
+    if (accion === 'extender') {
+      const s = await cargarSobre(sb, q, cuerpo.sobre_id);
+      if (s instanceof Response) return s;
+      const dias = Math.round(Number(cuerpo.dias));
+      if (!Number.isFinite(dias) || dias < 1 || dias > 90) return error('El plazo nuevo va de 1 a 90 días.');
+      if (s.estado !== 'en_curso' && s.estado !== 'vencido') return error('Solo se extiende un envío en curso o vencido.');
+      if (s.error_sellado) return error('Ya firmaron todos. Solo falta armar el PDF firmado.');
+      const vence_en = new Date(Date.now() + dias * 86400000).toISOString();
+      if (s.estado === 'en_curso' && new Date(vence_en).getTime() <= new Date(s.vence_en).getTime()) return error(`El envío ya vence el ${venceElDia(s.vence_en)}. Elegí un plazo más largo.`);
+
+      const reabre = s.estado === 'vencido';
+      if (reabre) {
+        // Al reabrirse vuelve a reservar su lugar en el cupo del plan.
+        const tope = await limiteDeFirmas(sb, s);
+        if (tope) return error(tope, 409);
+        if (s.crm_cliente_id) {
+          const { data: cl } = await sb.from('crm_clientes').select('estado_firma').eq('id', s.crm_cliente_id).maybeSingle();
+          if (cl?.estado_firma === 'Baja') return error('El cliente está dado de baja.', 409);
+          const { data: otro } = await sb.from('firma_sobres').select('id').eq('crm_cliente_id', s.crm_cliente_id).in('estado', ['en_curso', 'completado']).neq('id', s.id).limit(1);
+          if (otro?.length) return error('Ese cliente ya tiene otro contrato en firma o firmado. Seguí con ese.', 409);
+        }
+      }
+
+      const { data: extendido } = await sb
+        .from('firma_sobres')
+        .update({ estado: 'en_curso', vence_en, cerrado_en: null, motivo_cierre: null })
+        .eq('id', s.id)
+        .eq('estado', s.estado)
+        .select('*')
+        .maybeSingle();
+      if (!extendido) return error('El envío cambió de estado. Recargá la página.', 409);
+      await evento(sb, s.id, null, q.id, 'plazo_extendido', request, { antes: s.vence_en, ahora: vence_en, dias, reabierto: reabre });
+
+      // Por mail, a quienes les toca firmar les llega de nuevo la invitación con la fecha nueva.
+      if (extendido.entrega !== 'mail' && extendido.entrega != null) return json({ ok: true, vence_en, avisados: 0 });
+      if (!mailDisponible()) return json({ ok: true, vence_en, avisados: 0, aviso: 'El envío de mails no está configurado. Copiá los enlaces y mandalos por otro medio.' });
+      const { data: todos } = await sb.from('firma_firmantes').select('*').eq('sobre_id', s.id).order('orden');
+      let avisados = 0;
+      const fallos: string[] = [];
+      for (const f of enTurno((todos ?? []) as Firmante[], extendido.secuencial)) {
+        const fallo = await notificarFirmante(sb, extendido as Sobre, f, request, q.id, Boolean(f.notificado_en));
+        if (fallo) fallos.push(f.nombre);
+        else avisados++;
+      }
+      return json({ ok: true, vence_en, avisados, aviso: fallos.length ? `Se extendió el plazo, pero no salió el mail a ${fallos.join(', ')}. Usá el recordatorio o copiá el enlace.` : undefined });
+    }
+
+    /* -------------------------------------------------------------- */
     /* Anular                                                          */
     /* -------------------------------------------------------------- */
     if (accion === 'anular') {
@@ -876,11 +996,13 @@ export async function POST(request: Request): Promise<Response> {
         await enviarMail({
           nombreRemitente: emisor === 'FIRMA' ? 'FIRMA' : `${emisor} vía FIRMA`,
           para: [f.email],
-          asunto: `Se anuló ${s.titulo}`,
+          asunto: `Anulado. ${s.titulo}`,
           html: plantillaMail({
             seccion: 'Firma electrónica',
-            titulo: 'El envío a firma se anuló',
-            parrafos: [`Hola ${escapar(f.nombre)}.`, `${escapar(emisor)} anuló <strong>${escapar(s.titulo)}</strong>. Ya no hace falta que lo firmes y el enlace que recibiste dejó de funcionar.`],
+            titulo: 'Ya no hace falta que firmes.',
+            resalte: 'que firmes.',
+            anticipo: `${emisor} anuló ${s.titulo}.`,
+            parrafos: [`Hola ${escapar(f.nombre)}.`, `${escapar(emisor)} anuló <strong>${escapar(s.titulo)}</strong>. El enlace que recibiste dejó de funcionar y no tenés que hacer nada más.`],
           }),
           responderA: q.email,
         });

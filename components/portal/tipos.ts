@@ -1,5 +1,5 @@
-/** miembro es el rol anterior a csm. Se conserva para cuentas viejas y ya no se asigna. */
-export type Rol = 'admin' | 'titular' | 'csm' | 'closer' | 'setter' | 'miembro';
+/** El rol viejo «miembro» se retiró en la migración 0066: esas cuentas pasaron a csm. */
+export type Rol = 'admin' | 'titular' | 'csm' | 'closer' | 'setter';
 export type RolCliente = Exclude<Rol, 'admin'>;
 
 /** Roles que se asignan hoy a la gente de un cliente, en el orden del panel. */
@@ -15,6 +15,16 @@ export interface Permisos {
   gestion: boolean;
 }
 
+/**
+ * Genera contratos y ve los del equipo: FIRMA, el titular y quien tiene el área
+ * Legales u Operaciones (CLAUDE.md, regla 1). La base aplica lo mismo (migración 0064).
+ */
+export const generaContratos = (perfil: Pick<Perfil, 'rol' | 'areas'>): boolean =>
+  perfil.rol === 'admin' || perfil.rol === 'titular' || (perfil.areas ?? []).some((a) => a === 'legales' || a === 'operaciones');
+
+/** Ve la sección Asuntos: por su rol o, solo con los de sus clientes, por su cartera (migración 0057). */
+export const veAsuntos = (perfil: Pick<Perfil, 'rol' | 'cartera'>): boolean => permisosDe(perfil.rol).casos || perfil.cartera === true;
+
 /** Lo que ve cada rol. La base de datos aplica las mismas reglas (migración 0012). */
 export function permisosDe(rol: Rol): Permisos {
   switch (rol) {
@@ -22,11 +32,13 @@ export function permisosDe(rol: Rol): Permisos {
     case 'titular':
       return { crm: true, casos: true, documentosLegales: true, agenda: true, gestion: true };
     case 'csm':
-    case 'miembro':
       return { crm: true, casos: true, documentosLegales: true, agenda: true, gestion: false };
     case 'closer':
       return { crm: true, casos: false, documentosLegales: false, agenda: true, gestion: false };
     case 'setter':
+      return { crm: false, casos: false, documentosLegales: false, agenda: false, gestion: false };
+    // Un rol que el portal no conoce no ve nada sensible: solo protocolos.
+    default:
       return { crm: false, casos: false, documentosLegales: false, agenda: false, gestion: false };
   }
 }
@@ -43,10 +55,12 @@ export interface Organizacion {
   seguimiento_cobranza?: boolean;
   logo_url?: string | null;
   drive_carpeta_revision?: string | null;
-  /** gold, black o eminent. Vacío es un acuerdo a medida, sin límites en el portal. */
-  plan?: 'gold' | 'black' | 'eminent' | null;
+  /** starter o eminent (0059). Obligatorio desde la migración 0054; lo que sale de la norma es el monto del abono. */
+  plan?: 'starter' | 'eminent' | null;
   /** Empresa ficticia para grabar procesos (migración 0029). No manda mails. */
   demo?: boolean;
+  /** Monedas en que cobra la empresa, la primera es la propuesta (migración 0072). */
+  monedas?: string[];
 }
 
 export interface Perfil {
@@ -61,6 +75,8 @@ export interface Perfil {
   ultimo_ingreso: string | null;
   /** Cargo que se muestra en lugar del rol, por ejemplo CEO & Founder. No cambia los permisos. */
   cargo?: string | null;
+  /** Es responsable de clientes con asuntos: ve esos asuntos aunque su rol no vea Asuntos. Lo calcula el portal. */
+  cartera?: boolean;
 }
 
 export interface Area {
@@ -76,6 +92,9 @@ export interface EntradaRegistro {
   accion: string;
   detalle: Record<string, unknown>;
   creado_en: string;
+  organizacion_id?: string | null;
+  /** Lo hizo alguien de FIRMA. */
+  actor_es_staff?: boolean;
 }
 
 export interface Agenda {
@@ -104,6 +123,12 @@ export interface Documento {
   archivo_bytes: number | null;
   url: string | null;
   es_protocolo?: boolean;
+  /** Contrato modelo de closer o setter de la empresa (0063). */
+  modelo_contrato?: 'closer' | 'setter' | null;
+  /** Persona del equipo a la que corresponde el contrato (0068). Lo ven solo el titular, Legales y Operaciones. */
+  equipo_miembro_id?: string | null;
+  /** Fecha en que termina el contrato de esa persona, AAAA-MM-DD (0068). */
+  contrato_vence_el?: string | null;
   orden: number;
   activo: boolean;
   creado_en: string;
@@ -113,21 +138,19 @@ export interface Documento {
 export const ROTULO_ROL: Record<Rol, string> = {
   admin: 'Admin FIRMA',
   titular: 'Titular',
-  csm: 'CSM',
+  csm: 'Account Manager',
   closer: 'Closer',
   setter: 'Setter',
-  miembro: 'Miembro del equipo',
 };
 
 /** Lo que se lee debajo del nombre: el cargo si tiene uno, si no el rol. */
-export const cargoDe = (perfil: Pick<Perfil, 'rol' | 'cargo'>): string => perfil.cargo?.trim() || ROTULO_ROL[perfil.rol];
+export const cargoDe = (perfil: Pick<Perfil, 'rol' | 'cargo'>): string => perfil.cargo?.trim() || ROTULO_ROL[perfil.rol] || 'Equipo';
 
 export const AYUDA_ROL: Record<RolCliente, string> = {
   titular: 'Todo lo de su empresa, incluidos el equipo, los pagos y los servicios.',
   csm: 'Todo menos la administración de la empresa (equipo, pagos y servicios).',
   closer: 'CRM y agenda, sin casos de conflicto. De documentos, solo protocolos y formación.',
   setter: 'Solo protocolos y formación.',
-  miembro: 'Rol anterior, equivale a CSM.',
 };
 
 export const PAISES: Record<string, string> = {

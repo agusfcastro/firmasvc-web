@@ -5,6 +5,8 @@ import { supabase } from '../supabase';
 import { llamarApiAdmin, type RespuestaAdmin } from '../useSesion';
 import { BotonCopiar } from '../crm/firma';
 import { Aviso, Campo, Etiqueta, claseInput } from '../ui';
+import { avisar } from '../avisar';
+import { Selector } from '../campos';
 import { iniciarVistaPrevia } from '../vistaPrevia';
 import { AYUDA_ROL, ROLES_CLIENTE, ROTULO_ROL, fechaCorta, type Area, type Organizacion, type Perfil, type Rol, type RolCliente } from '../tipos';
 
@@ -31,7 +33,8 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
   const [usuarios, setUsuarios] = useState<Perfil[]>([]);
   const [orgs, setOrgs] = useState<Organizacion[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
-  const [filtroOrg, setFiltroOrg] = useState('todas');
+  // Desde Administración › Clientes se llega con la empresa ya elegida (?empresa=).
+  const [filtroOrg, setFiltroOrg] = useState(() => new URLSearchParams(window.location.search).get('empresa') || 'todas');
   const [busqueda, setBusqueda] = useState('');
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -64,13 +67,14 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
     return !q || u.email.toLowerCase().includes(q) || (u.nombre ?? '').toLowerCase().includes(q);
   });
 
-  async function accion(cuerpo: Record<string, unknown>, exito: string, clave: string): Promise<RespuestaAdmin> {
+  async function accion(cuerpo: Record<string, unknown>, exito: string | null, clave: string): Promise<RespuestaAdmin> {
     setOcupado(clave);
     setMensaje(null);
     setEnlace(null);
     const r = await llamarApiAdmin(cuerpo);
     setOcupado(null);
-    setMensaje(r.ok ? { tipo: 'ok', texto: exito } : { tipo: 'error', texto: r.error ?? 'Error' });
+    if (!r.ok) setMensaje({ tipo: 'error', texto: r.error ?? 'Error' });
+    else if (exito) avisar(exito);
     if (r.ok) await cargar();
     return r;
   }
@@ -90,7 +94,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
       nombre: borrador.nombre,
       rol: borrador.rol,
       organizacion_id: borrador.rol === 'admin' ? null : borrador.organizacion_id || null,
-      areas: borrador.rol === 'csm' || borrador.rol === 'miembro' ? borrador.areas : [],
+      areas: borrador.rol === 'csm' ? borrador.areas : [],
     };
     const r = borrador.usuario_id
       ? await accion({ accion: 'actualizar', usuario_id: borrador.usuario_id, ...base }, 'Cambios guardados.', 'form')
@@ -109,6 +113,16 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
     setBorrador(null);
   }
 
+  /** Borra la cuenta. Lo que la persona hizo en el portal queda, y si era parte del equipo sigue en el equipo sin cuenta. */
+  async function eliminar(u: Perfil) {
+    const escrito = window.prompt(
+      `Vas a eliminar la cuenta de ${u.nombre || u.email}. No se puede deshacer.\n\nLo que hizo en el portal se conserva y el mail queda libre para volver a invitarlo.\n\nPara confirmar, escribí su mail:\n${u.email}`,
+    );
+    if (escrito === null) return;
+    if (escrito.trim().toLowerCase() !== u.email.toLowerCase()) return setMensaje({ tipo: 'error', texto: 'El mail no coincide. No se eliminó nada.' });
+    await accion({ accion: 'eliminar', usuario_id: u.id, confirmacion: escrito.trim() }, `Cuenta de ${u.email} eliminada.`, u.id);
+  }
+
   function alternarArea(clave: string) {
     if (!borrador) return;
     const tiene = borrador.areas.includes(clave);
@@ -123,7 +137,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
           <p className="font-medium">Enlace de acceso de {enlace.email}</p>
           <p className="text-sm text-calido">{enlace.nota} Vence en 24 horas y se usa una sola vez.</p>
           <div className="flex flex-wrap items-center gap-3">
-            <code className="flex-1 min-w-0 truncate text-xs bg-[rgba(0,0,0,0.2)] px-3 py-2.5">{enlace.url}</code>
+            <code className="flex-1 min-w-0 truncate text-xs bg-tinta/20 px-3 py-2.5">{enlace.url}</code>
             <BotonCopiar texto={enlace.url} etiqueta="Copiar enlace" descripcion="Copiar el enlace de acceso" variante="claro" />
             <button type="button" className="text-sm underline underline-offset-4" onClick={() => setEnlace(null)}>
               Cerrar
@@ -142,7 +156,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
             <input required className={claseInput} value={borrador.nombre} onChange={(e) => setBorrador({ ...borrador, nombre: e.target.value })} />
           </Campo>
           <Campo etiqueta="Rol">
-            <select
+            <Selector
               className={claseInput}
               value={borrador.rol}
               disabled={borrador.usuario_id === yo.id}
@@ -153,14 +167,13 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
                   {ROTULO_ROL[r]}
                 </option>
               ))}
-              {borrador.rol === 'miembro' && <option value="miembro">{ROTULO_ROL.miembro}</option>}
               <option value="admin">{ROTULO_ROL.admin}</option>
-            </select>
+            </Selector>
           </Campo>
           {borrador.rol !== 'admin' && <p className="text-xs text-piedra -mt-3">{AYUDA_ROL[borrador.rol as RolCliente]}</p>}
           {borrador.rol !== 'admin' && (
             <Campo etiqueta="Cliente">
-              <select required className={claseInput} value={borrador.organizacion_id} onChange={(e) => setBorrador({ ...borrador, organizacion_id: e.target.value })}>
+              <Selector required className={claseInput} value={borrador.organizacion_id} onChange={(e) => setBorrador({ ...borrador, organizacion_id: e.target.value })}>
                 <option value="">Elegí un cliente</option>
                 {orgs
                   .filter((o) => o.activa || o.id === borrador.organizacion_id)
@@ -169,11 +182,11 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
                       {o.nombre}
                     </option>
                   ))}
-              </select>
+              </Selector>
             </Campo>
           )}
           {borrador.rol === 'admin' && <Aviso tipo="info">Un admin FIRMA ve y edita la información de todos los clientes. Dalo solo a tu equipo interno.</Aviso>}
-          {(borrador.rol === 'csm' || borrador.rol === 'miembro') && (
+          {borrador.rol === 'csm' && (
             <fieldset>
               <legend className="text-sm font-medium mb-2">Áreas</legend>
               <p className="text-xs text-piedra mb-3">Opcional. Si marcás alguna, solo ve los documentos de esas áreas. Sin marcar, ve todos. El titular siempre ve todo.</p>
@@ -185,7 +198,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
                       type="button"
                       key={a.clave}
                       onClick={() => alternarArea(a.clave)}
-                      className={`px-3 h-9 text-sm border ${marcada ? 'bg-bosque text-marfil border-bosque' : 'bg-white border-[rgba(27,31,27,0.25)] hover:border-bosque'}`}
+                      className={`px-3 h-9 text-sm border ${marcada ? 'bg-bosque text-marfil border-bosque' : 'bg-white border-tinta/25 hover:border-bosque'}`}
                       aria-pressed={marcada}
                     >
                       {a.nombre}
@@ -218,7 +231,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
             <UserPlus size={16} /> Invitar usuario
           </Button>
           <div className="flex-1" />
-          <select className={`${claseInput} !w-auto min-w-[200px]`} value={filtroOrg} onChange={(e) => setFiltroOrg(e.target.value)} aria-label="Filtrar por cliente">
+          <Selector className={`${claseInput} !w-auto min-w-[200px]`} value={filtroOrg} onChange={(e) => setFiltroOrg(e.target.value)} aria-label="Filtrar por cliente">
             <option value="todas">Todos los clientes</option>
             <option value="firma">Equipo FIRMA</option>
             {orgs.map((o) => (
@@ -226,7 +239,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
                 {o.nombre}
               </option>
             ))}
-          </select>
+          </Selector>
           <input className={`${claseInput} !w-full tab:!w-64`} placeholder="Buscar por nombre o mail" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
         </div>
       )}
@@ -307,17 +320,27 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
                       <button
                         type="button"
                         disabled={ocupado === u.id}
-                        className={`underline underline-offset-4 ${u.activo ? 'text-[#8a2b20]' : 'hover:text-bosque'}`}
-                        onClick={() => {
-                          if (u.activo && !window.confirm(`¿Desactivar el acceso de ${u.email}? Deja de poder ingresar de inmediato.`)) return;
-                          void accion(
-                            { accion: u.activo ? 'desactivar' : 'activar', usuario_id: u.id },
-                            u.activo ? `Acceso de ${u.email} desactivado.` : `Acceso de ${u.email} activado.`,
+                        className={`underline underline-offset-4 ${u.activo ? 'text-peligro' : 'hover:text-bosque'}`}
+                        onClick={async () => {
+                          // Desactivar no se confirma: se puede volver atrás con «Deshacer».
+                          const desactivar = u.activo;
+                          const r = await accion(
+                            { accion: desactivar ? 'desactivar' : 'activar', usuario_id: u.id },
+                            desactivar ? null : `Acceso de ${u.email} activado.`,
                             u.id,
                           );
+                          if (desactivar && r.ok)
+                            avisar(`Acceso de ${u.email} desactivado. Ya no puede ingresar.`, {
+                              deshacer: () => void accion({ accion: 'activar', usuario_id: u.id }, `Acceso de ${u.email} activado de nuevo.`, u.id),
+                            });
                         }}
                       >
                         {u.activo ? 'Desactivar' : 'Activar'}
+                      </button>
+                    )}
+                    {u.id !== yo.id && (
+                      <button type="button" disabled={ocupado === u.id} className="underline underline-offset-4 text-peligro" onClick={() => void eliminar(u)}>
+                        Eliminar
                       </button>
                     )}
                   </div>

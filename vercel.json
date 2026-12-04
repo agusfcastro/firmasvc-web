@@ -1,8 +1,23 @@
 {
+  "github": {
+    "silent": true
+  },
   "rewrites": [
     {
       "source": "/api/pagos/aviso/:abono/:clave",
       "destination": "/api/pagos/dlocalgo?abono=:abono&clave=:clave"
+    },
+    {
+      "source": "/api/webhooks/fathom/:token",
+      "destination": "/api/webhooks/fathom?token=:token"
+    },
+    {
+      "source": "/(privacidad|privacy)",
+      "destination": "/privacidad.html"
+    },
+    {
+      "source": "/(terminos|terms)",
+      "destination": "/terminos.html"
     },
     {
       "source": "/((?!api/).*)",
@@ -35,7 +50,7 @@
         },
         {
           "key": "Content-Security-Policy-Report-Only",
-          "value": "default-src 'self'; script-src 'self' 'unsafe-hashes' 'sha256-F1noxsLOnJhyRSgc0zu5JgzoLjG2BBMaXaSG24k2mRM=' https://connect.facebook.net https://assets.calendly.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://assets.calendly.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://www.facebook.com https://assets.calendly.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.facebook.com https://connect.facebook.net; frame-src https://calendly.com https://player.vimeo.com; worker-src 'self' blob:; media-src 'self' blob: https://*.supabase.co; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+          "value": "default-src 'self'; script-src 'self' 'unsafe-hashes' 'sha256-F1noxsLOnJhyRSgc0zu5JgzoLjG2BBMaXaSG24k2mRM=' https://connect.facebook.net https://assets.calendly.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://assets.calendly.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://www.facebook.com https://assets.calendly.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.facebook.com https://connect.facebook.net; frame-src https://calendly.com https://player.vimeo.com https://www.youtube-nocookie.com https://www.loom.com; worker-src 'self' blob:; media-src 'self' blob: https://*.supabase.co; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
         }
       ]
     },
@@ -49,7 +64,25 @@
       ]
     },
     {
+      "source": "/landing(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
       "source": "/planes(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
+    },
+    {
+      "source": "/herramientas(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -67,6 +100,19 @@
         {
           "key": "X-Frame-Options",
           "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/conectar-fathom/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
         },
         {
           "key": "Referrer-Policy",
@@ -119,6 +165,28 @@
       ]
     },
     {
+      "source": "/mail/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
+    },
+    {
+      "source": "/fuentes/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
       "source": "/(.*)\\.js",
       "headers": [
         {
@@ -133,6 +201,32 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
+        }
+      ]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/manifest+json"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
         }
       ]
     },
@@ -173,6 +267,20 @@
     },
     "api/portal/resumen.ts": {
       "maxDuration": 60
+    },
+    "api/pagos/gestionar.ts": {
+      "maxDuration": 60
+    },
+    "api/cola/procesar.ts": {
+      "maxDuration": 300,
+      "includeFiles": "docs/ANALIZADOR_*.md"
+    },
+    "api/webhooks/fathom.ts": {
+      "maxDuration": 60
+    },
+    "api/tina/chat.ts": {
+      "maxDuration": 60,
+      "includeFiles": "docs/TINA_SYSTEM_PROMPT.md"
     }
   },
   "crons": [
