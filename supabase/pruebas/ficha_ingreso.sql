@@ -25,6 +25,19 @@ begin
 exception when insufficient_privilege then null;
 end $$;
 
+-- El portal guarda cambiando y, si no existe, creando. Un upsert de PostgREST reescribe
+-- organizacion_id, que no se puede cambiar, y la base lo rechaza entero (ingresoDatos.ts).
+update public.fichas_ingreso set respuestas = respuestas || '{"preocupacion": "Prueba"}'::jsonb
+ where organizacion_id = 'aaaaaaaa-0000-0000-0000-000000000000';
+select pruebas.ok((select respuestas ->> 'preocupacion' = 'Prueba' from public.fichas_ingreso), 'el titular guarda cambios sin tocar la empresa');
+do $$
+begin
+  insert into public.fichas_ingreso (organizacion_id, respuestas) values ('aaaaaaaa-0000-0000-0000-000000000000', '{}')
+  on conflict (organizacion_id) do update set organizacion_id = excluded.organizacion_id, respuestas = excluded.respuestas;
+  raise exception 'FALLÓ: un upsert que reescribe la empresa pasó';
+exception when insufficient_privilege then null;
+end $$;
+
 -- No arranca la ficha de otra empresa.
 do $$
 begin

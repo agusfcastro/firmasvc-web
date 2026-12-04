@@ -37,12 +37,24 @@ export async function estadoFicha(orgId: string): Promise<ResumenFicha | null | 
   return (data as ResumenFicha | null) ?? null;
 }
 
-/** Guarda el borrador. Crea la ficha la primera vez. */
+/**
+ * Guarda el borrador: primero la cambia y, si todavía no existe, la crea. No usa upsert: al
+ * actualizar, PostgREST reescribe también organizacion_id, que el titular no puede cambiar
+ * (0084), y la base rechaza el guardado entero.
+ */
 export async function guardarFicha(f: Pick<Ficha, 'organizacion_id' | 'respuestas' | 'tiene_sociedad' | 'prioridades'>): Promise<string | null> {
-  const { error } = await supabase!
-    .from('fichas_ingreso')
-    .upsert({ organizacion_id: f.organizacion_id, respuestas: f.respuestas, tiene_sociedad: f.tiene_sociedad, prioridades: f.prioridades }, { onConflict: 'organizacion_id' });
-  return error ? mensajeAmable(error, 'No se pudo guardar.') : null;
+  const sb = supabase!;
+  const cambios = { respuestas: f.respuestas, tiene_sociedad: f.tiene_sociedad, prioridades: f.prioridades };
+  const { data, error } = await sb.from('fichas_ingreso').update(cambios).eq('organizacion_id', f.organizacion_id).select('organizacion_id');
+  if (error) return mensajeAmable(error, 'No se pudo guardar.');
+  if (data?.length) return null;
+  const alta = await sb.from('fichas_ingreso').insert({ organizacion_id: f.organizacion_id, ...cambios });
+  // Si otra pestaña la creó recién, se vuelve a cambiar.
+  if (alta.error?.code === '23505') {
+    const otra = await sb.from('fichas_ingreso').update(cambios).eq('organizacion_id', f.organizacion_id);
+    return otra.error ? mensajeAmable(otra.error, 'No se pudo guardar.') : null;
+  }
+  return alta.error ? mensajeAmable(alta.error, 'No se pudo guardar.') : null;
 }
 
 function nombreLimpio(nombre: string): string {
