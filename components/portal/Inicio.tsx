@@ -678,9 +678,12 @@ const InicioFirma: React.FC<{ estado: EstadoSesion }> = ({ estado }) => {
         <TarjetaAvisos />
         {!fallo && <Datos items={datos} cargando={cargando} />}
         <div className="grid grid-cols-1 min-[1200px]:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
-          <Tarjeta titulo="Para hoy" cuenta={pendientes.length} enlace={{ a: '/portal/asuntos', texto: 'Todos los asuntos' }}>
-            <ListaPendientes items={pendientes} cargando={cargando} max={8} error={fallo} alReintentar={() => setIntento((n) => n + 1)} vacio="Cuando un asunto esté por vencer o falle un cobro, aparece acá." />
-          </Tarjeta>
+          <div className="flex flex-col gap-6 min-w-0">
+            <OnboardingsDia />
+            <Tarjeta titulo="Para hoy" cuenta={pendientes.length} enlace={{ a: '/portal/asuntos', texto: 'Todos los asuntos' }}>
+              <ListaPendientes items={pendientes} cargando={cargando} max={8} error={fallo} alReintentar={() => setIntento((n) => n + 1)} vacio="Cuando un asunto esté por vencer o falle un cobro, aparece acá." />
+            </Tarjeta>
+          </div>
           <Tarjeta titulo="Administración">
             <ModulosRapidos items={accesos} />
           </Tarjeta>
