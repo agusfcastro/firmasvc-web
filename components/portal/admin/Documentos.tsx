@@ -3,6 +3,7 @@ import { Plus, Upload } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Etiqueta, Interruptor, Pestanas, claseInput } from '../ui';
+import { Selector, Fecha } from '../campos';
 import { avisarPorMail } from '../asuntos';
 import { BUCKET_DOCUMENTOS, EXTENSIONES_ACEPTADAS, FORMATOS, SECCIONES, TAMANO_MAXIMO, descargarArchivo, extension, formatoDe, liberarModeloContrato, tamano, vencimientoContrato } from '../descargas';
 import { MODELOS, type ClaveModelo } from '../pedidos/modelos';
@@ -399,23 +400,23 @@ export const Documentos: React.FC = () => {
 
           <div className="grid gap-5 tab:grid-cols-2">
             <Campo etiqueta="Sección">
-              <select className={claseInput} value={borrador.seccion} onChange={(e) => cambiarSeccion(e.target.value as SeccionDocumento)}>
+              <Selector className={claseInput} value={borrador.seccion} onChange={(e) => cambiarSeccion(e.target.value as SeccionDocumento)}>
                 {SECCIONES.map((s) => (
                   <option key={s.clave} value={s.clave}>
                     {s.titulo}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </Campo>
             <Campo etiqueta="Visible para">
-              <select className={claseInput} value={borrador.organizacion_id ?? ''} onChange={(e) => setBorrador({ ...borrador, organizacion_id: e.target.value || null, equipo_miembro_id: '', contrato_vence_el: '', persona_nombre: '', modelo_propio: '', modelo_titulo: '' })}>
+              <Selector className={claseInput} value={borrador.organizacion_id ?? ''} onChange={(e) => setBorrador({ ...borrador, organizacion_id: e.target.value || null, equipo_miembro_id: '', contrato_vence_el: '', persona_nombre: '', modelo_propio: '', modelo_titulo: '' })}>
                 <option value="">Todos los clientes</option>
                 {orgs.map((o) => (
                   <option key={o.id} value={o.id}>
                     Solo {o.nombre}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </Campo>
           </div>
 
@@ -425,7 +426,7 @@ export const Documentos: React.FC = () => {
                 etiqueta="¿Es su contrato modelo?"
                 ayuda="El cliente lo baja desde la tarjeta del contrato y cada persona nueva se suma con él. Hay uno por contrato: si ya tenía otro, deja de ser el modelo y sigue en la sección."
               >
-                <select
+                <Selector
                   className={claseInput}
                   value={borrador.modelo_contrato || (borrador.modelo_propio ? `propio:${borrador.modelo_propio}` : '')}
                   onChange={(e) => {
@@ -452,7 +453,7 @@ export const Documentos: React.FC = () => {
                     </option>
                   ))}
                   <option value={`propio:${MODELO_NUEVO}`}>Sí, de otro rol (escribir el nombre)</option>
-                </select>
+                </Selector>
               </Campo>
               {borrador.modelo_propio === MODELO_NUEVO && (
                 <Campo etiqueta="Nombre del contrato" ayuda="Así se llama la tarjeta que ve el cliente para pedirlo. Queda guardado para la próxima vez.">
@@ -468,7 +469,7 @@ export const Documentos: React.FC = () => {
                 etiqueta="¿Es el contrato de alguien del equipo?"
                 ayuda="Sale en Contratos de tu equipo con su nombre, su rol y el vencimiento. Trae honorarios, así que lo ven solo el titular y las áreas Legales y Operaciones."
               >
-                <select className={claseInput} value={borrador.equipo_miembro_id} onChange={(e) => setBorrador({ ...borrador, equipo_miembro_id: e.target.value, contrato_vence_el: e.target.value ? borrador.contrato_vence_el : '' })}>
+                <Selector className={claseInput} value={borrador.equipo_miembro_id} onChange={(e) => setBorrador({ ...borrador, equipo_miembro_id: e.target.value, contrato_vence_el: e.target.value ? borrador.contrato_vence_el : '' })}>
                   <option value="">No, es un documento de la sección</option>
                   {personas.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -477,7 +478,7 @@ export const Documentos: React.FC = () => {
                     </option>
                   ))}
                   <option value={OTRA_PERSONA}>Otra persona (escribir el nombre)</option>
-                </select>
+                </Selector>
               </Campo>
               {borrador.equipo_miembro_id === OTRA_PERSONA && (
                 <>
@@ -485,13 +486,13 @@ export const Documentos: React.FC = () => {
                     <input className={claseInput} maxLength={120} value={borrador.persona_nombre} onChange={(e) => setBorrador({ ...borrador, persona_nombre: e.target.value })} placeholder="Santiago Ávalos" />
                   </Campo>
                   <Campo etiqueta="Rol">
-                    <select className={claseInput} value={borrador.persona_rol} onChange={(e) => setBorrador({ ...borrador, persona_rol: e.target.value as RolComercial })}>
+                    <Selector className={claseInput} value={borrador.persona_rol} onChange={(e) => setBorrador({ ...borrador, persona_rol: e.target.value as RolComercial })}>
                       {ROLES_ELEGIBLES.map((r) => (
                         <option key={r} value={r}>
                           {ROL_COMERCIAL[r]}
                         </option>
                       ))}
-                    </select>
+                    </Selector>
                   </Campo>
                   {borrador.persona_rol === 'otro' && (
                     <Campo etiqueta="¿Qué rol tiene?" ayuda="Sale al lado de su nombre en la tarjeta del contrato.">
@@ -503,7 +504,7 @@ export const Documentos: React.FC = () => {
               )}
               {conPersona && (
                 <Campo etiqueta="Vencimiento del contrato (opcional)" ayuda="El día en que termina. Treinta días antes la tarjeta lo marca como «vence pronto».">
-                  <input type="date" className={claseInput} value={borrador.contrato_vence_el} onChange={(e) => setBorrador({ ...borrador, contrato_vence_el: e.target.value })} />
+                  <Fecha className={claseInput} value={borrador.contrato_vence_el} onChange={(e) => setBorrador({ ...borrador, contrato_vence_el: e.target.value })} />
                 </Campo>
               )}
             </div>
@@ -639,7 +640,7 @@ export const Documentos: React.FC = () => {
             <Plus size={16} /> Nuevo documento
           </Button>
           <div className="flex-1" />
-          <select className={`${claseInput} !w-auto min-w-[200px]`} value={filtroOrg} onChange={(e) => setFiltroOrg(e.target.value)} aria-label="Filtrar por empresa">
+          <Selector className={`${claseInput} !w-auto min-w-[200px]`} value={filtroOrg} onChange={(e) => setFiltroOrg(e.target.value)} aria-label="Filtrar por empresa">
             <option value="todas">Todas las empresas</option>
             <option value={GENERALES}>Para todos los clientes</option>
             {orgs.map((o) => (
@@ -647,7 +648,7 @@ export const Documentos: React.FC = () => {
                 {o.nombre}
               </option>
             ))}
-          </select>
+          </Selector>
           <input className={`${claseInput} !w-full tab:!w-64`} placeholder="Buscar por título, archivo o persona" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar documentos" />
         </div>
       )}

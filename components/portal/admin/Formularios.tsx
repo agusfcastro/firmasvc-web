@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Enlace, Etiqueta, Interruptor, claseInput } from '../ui';
+import { Selector } from '../campos';
 import { fechaCorta, type Documento, type Organizacion } from '../tipos';
 import type { Pregunta, Seccion, TipoPregunta } from '../pedidos/formulario';
 import { TIPOS_PREGUNTA, claveNueva, clavePregunta, rutaModeloPropio, seccionPersona, seccionesSeguras, type ModeloPropio } from '../pedidos/propio';
@@ -269,7 +270,7 @@ export const Formularios: React.FC = () => {
 
           <div className="grid gap-5 tab:grid-cols-2">
             <Campo etiqueta="Empresa" ayuda={borrador.id ? 'No se cambia después de creado.' : undefined}>
-              <select
+              <Selector
                 required
                 disabled={Boolean(borrador.id)}
                 className={claseInput}
@@ -282,7 +283,7 @@ export const Formularios: React.FC = () => {
                     {o.nombre}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </Campo>
             <Campo etiqueta="Nombre del contrato" ayuda="Así se llama la tarjeta («Pedir un contrato de marketing») y el asunto.">
               <input required maxLength={80} className={claseInput} value={borrador.titulo} onChange={(e) => setBorrador({ ...borrador, titulo: e.target.value })} placeholder="Contrato de marketing" />
@@ -291,14 +292,14 @@ export const Formularios: React.FC = () => {
               <input required maxLength={40} className={claseInput} value={borrador.persona} onChange={(e) => setBorrador({ ...borrador, persona: e.target.value })} placeholder="prestador" />
             </Campo>
             <Campo etiqueta="Contrato modelo (opcional)" ayuda="Un documento de la empresa en Contratos con tu equipo. El cliente lo baja desde la tarjeta. Cargalo antes en la pestaña Documentos.">
-              <select className={claseInput} value={borrador.documento_id} onChange={(e) => setBorrador({ ...borrador, documento_id: e.target.value })} disabled={!borrador.organizacion_id}>
+              <Selector className={claseInput} value={borrador.documento_id} onChange={(e) => setBorrador({ ...borrador, documento_id: e.target.value })} disabled={!borrador.organizacion_id}>
                 <option value="">Sin contrato modelo</option>
                 {docsDeOrg.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.titulo}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </Campo>
           </div>
 
@@ -366,13 +367,13 @@ export const Formularios: React.FC = () => {
                           <input className={claseInput} maxLength={200} value={p.etiqueta} onChange={(e) => cambiarPregunta(i, k, { etiqueta: e.target.value })} placeholder="¿Cuánto cobra por mes?" />
                         </Campo>
                         <Campo etiqueta="Tipo de respuesta">
-                          <select className={claseInput} value={p.tipo} onChange={(e) => cambiarPregunta(i, k, { tipo: e.target.value as TipoPregunta })}>
+                          <Selector className={claseInput} value={p.tipo} onChange={(e) => cambiarPregunta(i, k, { tipo: e.target.value as TipoPregunta })}>
                             {TIPOS_PREGUNTA.map((t) => (
                               <option key={t.clave} value={t.clave}>
                                 {t.titulo}
                               </option>
                             ))}
-                          </select>
+                          </Selector>
                         </Campo>
                         <div className="flex items-center">
                           <button type="button" className={claseIcono} aria-label={`Subir la pregunta ${k + 1}`} disabled={k === 0} onClick={() => cambiarSeccion(i, { preguntas: mover(s.preguntas, k, -1) })}>

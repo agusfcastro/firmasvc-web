@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Etiqueta, claseInput } from '../ui';
+import { Fecha } from '../campos';
 
 import { mensajeAmable } from '../errores';
 const ZONA = 'America/Argentina/Buenos_Aires';
@@ -152,7 +153,7 @@ export const NewsletterAdmin: React.FC = () => {
         <form onSubmit={guardar} className="bg-marfil-oscuro p-6 desk:p-8 space-y-5 max-w-[680px]">
           <h2 className="h3">{borrador.id ? 'Editar newsletter' : 'Nueva newsletter'}</h2>
           <Campo etiqueta="Sale el lunes" ayuda={esLunes(borrador.semana) ? fechaLarga(borrador.semana) : 'Elegí un lunes.'}>
-            <input required type="date" className={claseInput} {...campo('semana')} />
+            <Fecha required className={claseInput} {...campo('semana')} />
           </Campo>
           <h3 className="font-heading font-bold text-[17px] pt-2">Video</h3>
           <Campo etiqueta="Título">

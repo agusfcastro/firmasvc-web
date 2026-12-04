@@ -3,6 +3,7 @@ import { Plus, RotateCcw } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Enlace, Etiqueta, Interruptor, claseInput } from '../ui';
+import { Selector } from '../campos';
 import { iniciarVistaPrevia } from '../vistaPrevia';
 import { llamarApiAdmin, type RespuestaAdmin } from '../useSesion';
 import { BotonCopiar } from '../crm/firma';
@@ -194,7 +195,7 @@ export const Clientes: React.FC = () => {
             </div>
           </Campo>
           <Campo etiqueta="Plan" ayuda={borrador.plan ? INCLUYE_PLAN[borrador.plan] : 'Starter o Eminent. Si el cliente paga otro monto, se ajusta en su abono.'}>
-            <select required className={claseInput} value={borrador.plan ?? ''} onChange={(e) => setBorrador({ ...borrador, plan: (e.target.value || null) as Plan | null })}>
+            <Selector required className={claseInput} value={borrador.plan ?? ''} onChange={(e) => setBorrador({ ...borrador, plan: (e.target.value || null) as Plan | null })}>
               <option value="" disabled>
                 Elegí el plan
               </option>
@@ -203,16 +204,16 @@ export const Clientes: React.FC = () => {
                   {ROTULO_PLAN[p]}
                 </option>
               ))}
-            </select>
+            </Selector>
           </Campo>
           <Campo etiqueta="País">
-            <select className={claseInput} value={borrador.pais} onChange={(e) => setBorrador({ ...borrador, pais: e.target.value })}>
+            <Selector className={claseInput} value={borrador.pais} onChange={(e) => setBorrador({ ...borrador, pais: e.target.value })}>
               {Object.entries(PAISES).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
                 </option>
               ))}
-            </select>
+            </Selector>
           </Campo>
           <Campo etiqueta="Prefijo de códigos del CRM" ayuda="Por ejemplo TB para TB-001, TB-002.">
             <input className={`${claseInput} uppercase`} maxLength={6} value={borrador.prefijo_crm ?? ''} onChange={(e) => setBorrador({ ...borrador, prefijo_crm: e.target.value })} />
@@ -347,9 +348,9 @@ export const Clientes: React.FC = () => {
                 <td>{o.seguimiento_cobranza ? <Etiqueta tono="bosque">Con seguimiento</Etiqueta> : <Etiqueta>Solo plan</Etiqueta>}</td>
                 <td>{o.activa ? <Etiqueta tono="bosque">Activo</Etiqueta> : <Etiqueta tono="alerta">Inactivo</Etiqueta>}</td>
                 <td className="text-right whitespace-nowrap">
-                  <select
+                  <Selector
                     aria-label={`Ver el portal de ${o.nombre} como`}
-                    className="h-9 px-2 mr-4 bg-white border border-tinta/25 text-sm"
+                    className="w-[124px] shrink-0 mr-4"
                     value=""
                     onChange={(e) => e.target.value && iniciarVistaPrevia({ orgId: o.id, orgNombre: o.nombre, rol: e.target.value as RolCliente, areas: [] })}
                   >
@@ -359,7 +360,7 @@ export const Clientes: React.FC = () => {
                         {ROTULO_ROL[r]}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                   <Enlace a={`/portal/admin?empresa=${o.id}`} className="underline underline-offset-4 hover:text-bosque mr-4">
                     Usuarios
                   </Enlace>
