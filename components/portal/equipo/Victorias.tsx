@@ -3,6 +3,7 @@ import { Paperclip, Trophy } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Cifras, Etiqueta, MontosPorMoneda, TituloSeccion, claseInput } from '../ui';
+import { Selector, Fecha } from '../campos';
 import { mensajeAmable } from '../errores';
 import { rolDe } from '../crm/tipos';
 import type { BaseEquipo } from './EquipoApp';
@@ -347,14 +348,14 @@ const NuevaVictoria: React.FC<{ base: BaseEquipo; alCerrar: () => void; alGuarda
       <h2 className="h3">Cargar una victoria</h2>
       {lidera ? (
         <Campo etiqueta="¿De quién es?">
-          <select className={claseInput} value={miembroId} onChange={(e) => setMiembroId(e.target.value)}>
+          <Selector className={claseInput} value={miembroId} onChange={(e) => setMiembroId(e.target.value)}>
             {!miembroId && <option value="">Elegí una persona</option>}
             {activos.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.nombre} · {rolDe(m)}
               </option>
             ))}
-          </select>
+          </Selector>
         </Campo>
       ) : null}
       <Campo etiqueta="¿Qué se logró?">
@@ -372,18 +373,18 @@ const NuevaVictoria: React.FC<{ base: BaseEquipo; alCerrar: () => void; alGuarda
       </Campo>
       <div className="grid gap-5 tab:grid-cols-3">
         <Campo etiqueta="Fecha">
-          <input type="date" required className={claseInput} max={hoyIso} value={fecha} onChange={(e) => setFecha(e.target.value)} />
+          <Fecha required className={claseInput} max={hoyIso} value={fecha} onChange={(e) => setFecha(e.target.value)} />
         </Campo>
         <Campo etiqueta={`Valor en ${moneda} (opcional)`}>
           <input inputMode="decimal" className={claseInput} placeholder="2000" value={valor} onChange={(e) => setValor(e.target.value)} />
         </Campo>
         {monedas.length > 1 ? (
           <Campo etiqueta="Moneda">
-            <select className={claseInput} value={moneda} onChange={(e) => setMoneda(e.target.value)}>
+            <Selector className={claseInput} value={moneda} onChange={(e) => setMoneda(e.target.value)}>
               {monedas.map((m) => (
                 <option key={m}>{m}</option>
               ))}
-            </select>
+            </Selector>
           </Campo>
         ) : (
           <div />
@@ -391,7 +392,7 @@ const NuevaVictoria: React.FC<{ base: BaseEquipo; alCerrar: () => void; alGuarda
       </div>
       {(susObjetivos.length > 0 || susHitos.length > 0) && (
         <Campo etiqueta="¿Suma a un objetivo o es un hito? (opcional)">
-          <select className={claseInput} value={vinculo} onChange={(e) => setVinculo(e.target.value)}>
+          <Selector className={claseInput} value={vinculo} onChange={(e) => setVinculo(e.target.value)}>
             <option value="">No, es una victoria suelta</option>
             {susObjetivos.length > 0 && (
               <optgroup label="Objetivos">
@@ -411,7 +412,7 @@ const NuevaVictoria: React.FC<{ base: BaseEquipo; alCerrar: () => void; alGuarda
                 ))}
               </optgroup>
             )}
-          </select>
+          </Selector>
         </Campo>
       )}
       <div className="grid gap-5 tab:grid-cols-2">

@@ -5,6 +5,7 @@ import { supabase } from './supabase';
 import { navegar } from './navegacion';
 import { useVistaPrevia } from './vistaPrevia';
 import { Aviso, Campo, Encabezado, Enlace, Etiqueta, Marco, Pestanas, claseInput } from './ui';
+import { Selector, Fecha } from './campos';
 import { permisosDe, type Organizacion, type Perfil } from './tipos';
 import {
   AYUDA_SEMAFORO,
@@ -321,41 +322,41 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
             <div className="grid gap-5 tab:grid-cols-2">
               {esFirma && (
                 <Campo etiqueta="Empresa">
-                  <select className={claseInput} value={borrador.organizacion_id} onChange={(e) => cambiar({ organizacion_id: e.target.value, cliente_id: '' })}>
+                  <Selector className={claseInput} value={borrador.organizacion_id} onChange={(e) => cambiar({ organizacion_id: e.target.value, cliente_id: '' })}>
                     {orgs.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.nombre}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </Campo>
               )}
               <Campo etiqueta="Tipo">
-                <select className={claseInput} value={borrador.tipo} onChange={(e) => cambiar({ tipo: e.target.value as TipoAsunto, motivo: '' })}>
+                <Selector className={claseInput} value={borrador.tipo} onChange={(e) => cambiar({ tipo: e.target.value as TipoAsunto, motivo: '' })}>
                   {Object.entries(TIPO_ASUNTO).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </Campo>
               {borrador.tipo === 'conflicto' && (
                 <Campo etiqueta="Motivo" ayuda={borrador.motivo ? MOTIVO_CONFLICTO[borrador.motivo].ayuda : undefined}>
-                  <select required className={claseInput} value={borrador.motivo} onChange={(e) => cambiar({ motivo: e.target.value as MotivoConflicto | '' })}>
+                  <Selector required className={claseInput} value={borrador.motivo} onChange={(e) => cambiar({ motivo: e.target.value as MotivoConflicto | '' })}>
                     <option value="">Elegí</option>
                     {MOTIVOS.map((m) => (
                       <option key={m} value={m}>
                         {MOTIVO_CONFLICTO[m].titulo}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </Campo>
               )}
               <Campo
                 etiqueta={llevaCaso(borrador.motivo || null) ? 'Cliente' : 'Cliente (opcional)'}
                 ayuda={clientesCrm.length ? 'Si el asunto es sobre un cliente de la empresa, vinculalo: aparece en su ficha del CRM.' : 'La empresa no tiene clientes cargados en el CRM.'}
               >
-                <select
+                <Selector
                   required={llevaCaso(borrador.motivo || null)}
                   className={claseInput}
                   value={borrador.cliente_id}
@@ -369,7 +370,7 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
                       {c.codigo ? ` · ${c.codigo}` : ''}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </Campo>
             </div>
             <Campo etiqueta="Título" ayuda={esFirma ? 'Lo ve el cliente. Por ejemplo, Registro de la marca ante el INPI.' : 'Una frase corta. Por ejemplo, Reclamo de Juan Pérez por el programa de 6 meses.'}>
@@ -382,14 +383,14 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
                 <p className="text-sm text-piedra -mt-2">Con esto se abre su caso y cuenta en los indicadores del protocolo. Etapa, semáforo y decisión se siguen desde el asunto.</p>
                 <div className="grid gap-5 tab:grid-cols-2">
                   <Campo etiqueta="Causa">
-                    <select required className={claseInput} value={borrador.causa} onChange={(e) => cambiar({ causa: e.target.value as Causa | '' })}>
+                    <Selector required className={claseInput} value={borrador.causa} onChange={(e) => cambiar({ causa: e.target.value as Causa | '' })}>
                       <option value="">Elegí</option>
                       {CAUSAS.map((k) => (
                         <option key={k} value={k}>
                           {ROTULO_CAUSA[k]}
                         </option>
                       ))}
-                    </select>
+                    </Selector>
                   </Campo>
                   <Campo etiqueta="Canal" ayuda="Por dónde llegó el reclamo.">
                     <input list="canales-asunto" maxLength={80} className={claseInput} value={borrador.canal} onChange={(e) => cambiar({ canal: e.target.value })} />
@@ -414,16 +415,16 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
               <>
                 <div className="grid gap-5 tab:grid-cols-2">
                   <Campo etiqueta="Estado">
-                    <select className={claseInput} value={borrador.estado} onChange={(e) => cambiar({ estado: e.target.value as EstadoAsunto })}>
+                    <Selector className={claseInput} value={borrador.estado} onChange={(e) => cambiar({ estado: e.target.value as EstadoAsunto })}>
                       {ESTADOS.map((e) => (
                         <option key={e} value={e}>
                           {ESTADO_ASUNTO[e].firma}
                         </option>
                       ))}
-                    </select>
+                    </Selector>
                   </Campo>
                   <Campo etiqueta="Vence" ayuda="Opcional. Un plazo que el cliente tenga que tener presente.">
-                    <input type="date" className={claseInput} value={borrador.vence_en} onChange={(e) => cambiar({ vence_en: e.target.value })} />
+                    <Fecha className={claseInput} value={borrador.vence_en} onChange={(e) => cambiar({ vence_en: e.target.value })} />
                   </Campo>
                 </div>
                 <Campo etiqueta="Próximo paso" ayuda="Opcional. Qué sigue y quién lo hace.">
@@ -461,14 +462,14 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
             </Campo>
             {esFirma && orgs.length > 1 && (
               <Campo etiqueta="Empresa">
-                <select className={claseInput} value={filtro} onChange={(e) => setFiltro(e.target.value)}>
+                <Selector className={claseInput} value={filtro} onChange={(e) => setFiltro(e.target.value)}>
                   <option value="">Todas</option>
                   {orgs.map((o) => (
                     <option key={o.id} value={o.id}>
                       {o.nombre}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </Campo>
             )}
           </div>
@@ -868,40 +869,40 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
               ) : (
                 <>
                   <Campo etiqueta="Tipo">
-                    <select className={claseInput} value={edicion.tipo} onChange={(e) => setEdicion({ ...edicion, tipo: e.target.value as TipoAsunto, motivo: '' })}>
+                    <Selector className={claseInput} value={edicion.tipo} onChange={(e) => setEdicion({ ...edicion, tipo: e.target.value as TipoAsunto, motivo: '' })}>
                       {Object.entries(TIPO_ASUNTO).map(([k, v]) => (
                         <option key={k} value={k}>
                           {v}
                         </option>
                       ))}
-                    </select>
+                    </Selector>
                   </Campo>
                   {edicion.tipo === 'conflicto' && (
                     <Campo etiqueta="Motivo" ayuda={llevaCaso(edicion.motivo || null) ? 'Al guardar se abre su caso de conflicto y cuenta en los indicadores.' : undefined}>
-                      <select className={claseInput} value={edicion.motivo} onChange={(e) => setEdicion({ ...edicion, motivo: e.target.value as MotivoConflicto | '' })}>
+                      <Selector className={claseInput} value={edicion.motivo} onChange={(e) => setEdicion({ ...edicion, motivo: e.target.value as MotivoConflicto | '' })}>
                         <option value="">Elegí</option>
                         {MOTIVOS.map((m) => (
                           <option key={m} value={m}>
                             {MOTIVO_CONFLICTO[m].titulo}
                           </option>
                         ))}
-                      </select>
+                      </Selector>
                     </Campo>
                   )}
                   {edicion.tipo === 'conflicto' && llevaCaso(edicion.motivo || null) && (
                     <Campo etiqueta="Causa del reclamo">
-                      <select className={claseInput} value={edicion.causa} onChange={(e) => setEdicion({ ...edicion, causa: e.target.value as Causa | '' })}>
+                      <Selector className={claseInput} value={edicion.causa} onChange={(e) => setEdicion({ ...edicion, causa: e.target.value as Causa | '' })}>
                         <option value="">Elegí</option>
                         {CAUSAS.map((k) => (
                           <option key={k} value={k}>
                             {ROTULO_CAUSA[k]}
                           </option>
                         ))}
-                      </select>
+                      </Selector>
                     </Campo>
                   )}
                   <Campo etiqueta="Cliente del CRM">
-                    <select className={claseInput} value={edicion.cliente_id} onChange={(e) => setEdicion({ ...edicion, cliente_id: e.target.value })}>
+                    <Selector className={claseInput} value={edicion.cliente_id} onChange={(e) => setEdicion({ ...edicion, cliente_id: e.target.value })}>
                       <option value="">Sin cliente</option>
                       {clientesEmpresa.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -909,7 +910,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
                           {c.codigo ? ` · ${c.codigo}` : ''}
                         </option>
                       ))}
-                    </select>
+                    </Selector>
                   </Campo>
                 </>
               )}
@@ -917,7 +918,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
                 <input maxLength={300} className={claseInput} value={edicion.proximo_paso} onChange={(e) => setEdicion({ ...edicion, proximo_paso: e.target.value })} />
               </Campo>
               <Campo etiqueta="Vence">
-                <input type="date" className={claseInput} value={edicion.vence_en} onChange={(e) => setEdicion({ ...edicion, vence_en: e.target.value })} />
+                <Fecha className={claseInput} value={edicion.vence_en} onChange={(e) => setEdicion({ ...edicion, vence_en: e.target.value })} />
               </Campo>
               <div className="flex flex-wrap gap-3">
                 <Button type="submit" size="sm" disabled={ocupado !== ''}>
@@ -1208,14 +1209,14 @@ const Bitacora: React.FC<{
           </Campo>
           <div className="grid gap-4 tab:grid-cols-2">
             <Campo etiqueta="Cambiar el estado a">
-              <select className={claseInput} value={estado} onChange={(e) => setEstado(e.target.value as EstadoAsunto | '')}>
+              <Selector className={claseInput} value={estado} onChange={(e) => setEstado(e.target.value as EstadoAsunto | '')}>
                 <option value="">Sin cambios</option>
                 {ESTADOS.filter((x) => x !== asunto.estado).map((x) => (
                   <option key={x} value={x}>
                     {ESTADO_ASUNTO[x].firma}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </Campo>
             <div className="flex flex-col justify-end gap-2 pb-1">
               <label className="flex items-center gap-3 text-[15px] cursor-pointer">

@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Etiqueta, TituloSeccion, claseInput } from '../ui';
+import { Selector, Fecha } from '../campos';
 import { mensajeAmable } from '../errores';
 import { ROLES_ELEGIBLES, ROL_COMERCIAL, rolDe, type RolComercial } from '../crm/tipos';
 import type { BaseEquipo } from './EquipoApp';
@@ -256,26 +257,26 @@ export const Objetivos: React.FC<{ base: BaseEquipo }> = ({ base }) => {
           </Campo>
           <div className="grid gap-5 tab:grid-cols-2">
             <Campo etiqueta="¿Para quién?">
-              <select className={claseInput} value={borrador.alcance} onChange={(e) => setBorrador({ ...borrador, alcance: e.target.value as Alcance })}>
+              <Selector className={claseInput} value={borrador.alcance} onChange={(e) => setBorrador({ ...borrador, alcance: e.target.value as Alcance })}>
                 <option value="rol">Cada persona de un rol</option>
                 <option value="persona">Una persona</option>
                 <option value="negocio">Todo el equipo junto</option>
-              </select>
+              </Selector>
             </Campo>
             {borrador.alcance === 'rol' && (
               <Campo etiqueta="Rol">
-                <select className={claseInput} value={borrador.rol_comercial} onChange={(e) => setBorrador({ ...borrador, rol_comercial: e.target.value as RolComercial })}>
+                <Selector className={claseInput} value={borrador.rol_comercial} onChange={(e) => setBorrador({ ...borrador, rol_comercial: e.target.value as RolComercial })}>
                   {ROLES_ELEGIBLES.map((r) => (
                     <option key={r} value={r}>
                       {ROL_COMERCIAL[r]}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </Campo>
             )}
             {borrador.alcance === 'persona' && (
               <Campo etiqueta="Persona">
-                <select className={claseInput} value={borrador.miembro_id} onChange={(e) => setBorrador({ ...borrador, miembro_id: e.target.value })}>
+                <Selector className={claseInput} value={borrador.miembro_id} onChange={(e) => setBorrador({ ...borrador, miembro_id: e.target.value })}>
                   <option value="">Elegí una persona</option>
                   {equipo
                     .filter((m) => m.activo)
@@ -284,7 +285,7 @@ export const Objetivos: React.FC<{ base: BaseEquipo }> = ({ base }) => {
                         {m.nombre} · {rolDe(m)}
                       </option>
                     ))}
-                </select>
+                </Selector>
               </Campo>
             )}
           </div>
@@ -298,28 +299,28 @@ export const Objetivos: React.FC<{ base: BaseEquipo }> = ({ base }) => {
                   : 'Cuenta las victorias validadas que se cargan atadas a este objetivo.'
             }
           >
-            <select className={claseInput} value={borrador.medida} onChange={(e) => setBorrador({ ...borrador, medida: e.target.value as Medida })}>
+            <Selector className={claseInput} value={borrador.medida} onChange={(e) => setBorrador({ ...borrador, medida: e.target.value as Medida })}>
               {(Object.keys(ROTULO_MEDIDA) as Medida[]).map((m) => (
                 <option key={m} value={m} disabled={m === 'reporte' && reportesActivos.length === 0}>
                   {ROTULO_MEDIDA[m]}
                 </option>
               ))}
-            </select>
+            </Selector>
           </Campo>
           {borrador.medida === 'reporte' && (
             <div className="grid gap-5 tab:grid-cols-2">
               <Campo etiqueta="Reporte">
-                <select className={claseInput} value={borrador.reporte_id} onChange={(e) => setBorrador({ ...borrador, reporte_id: e.target.value, campo: '' })}>
+                <Selector className={claseInput} value={borrador.reporte_id} onChange={(e) => setBorrador({ ...borrador, reporte_id: e.target.value, campo: '' })}>
                   <option value="">Elegí un reporte</option>
                   {reportesActivos.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.titulo}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </Campo>
               <Campo etiqueta="Número que suma">
-                <select className={claseInput} value={borrador.campo} disabled={!reporteElegido} onChange={(e) => setBorrador({ ...borrador, campo: e.target.value })}>
+                <Selector className={claseInput} value={borrador.campo} disabled={!reporteElegido} onChange={(e) => setBorrador({ ...borrador, campo: e.target.value })}>
                   <option value="">Elegí un campo</option>
                   {reporteElegido?.campos
                     .filter((c) => esNumerico(c.tipo))
@@ -328,7 +329,7 @@ export const Objetivos: React.FC<{ base: BaseEquipo }> = ({ base }) => {
                         {c.etiqueta}
                       </option>
                     ))}
-                </select>
+                </Selector>
               </Campo>
             </div>
           )}
@@ -344,10 +345,10 @@ export const Objetivos: React.FC<{ base: BaseEquipo }> = ({ base }) => {
               />
             </Campo>
             <Campo etiqueta="Desde">
-              <input type="date" required className={claseInput} value={borrador.desde} onChange={(e) => setBorrador({ ...borrador, desde: e.target.value })} />
+              <Fecha required className={claseInput} value={borrador.desde} onChange={(e) => setBorrador({ ...borrador, desde: e.target.value })} />
             </Campo>
             <Campo etiqueta="Hasta">
-              <input type="date" required className={claseInput} value={borrador.hasta} onChange={(e) => setBorrador({ ...borrador, hasta: e.target.value })} />
+              <Fecha required className={claseInput} value={borrador.hasta} onChange={(e) => setBorrador({ ...borrador, hasta: e.target.value })} />
             </Campo>
           </div>
           <div className="flex gap-3">
