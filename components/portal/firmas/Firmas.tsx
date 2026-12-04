@@ -4,6 +4,7 @@ import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { navegar } from '../navegacion';
 import { Aviso, Campo, Cifras, Encabezado, Enlace, Etiqueta, Interruptor, Marco, Pestanas, claseInput } from '../ui';
+import { Selector, Fecha } from '../campos';
 import { useVistaPrevia } from '../vistaPrevia';
 import { BotonCopiar } from '../crm/firma';
 import { ESTADO_FIRMANTE, ESTADO_SOBRE, fechaHora } from '../../firma/comun';
@@ -197,7 +198,7 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
         <div className="flex flex-col gap-6">
           <div className="flex flex-wrap items-end gap-3">
             {esAdmin && (
-              <select className={`${claseInput} !w-auto min-w-[220px]`} value={filtroOrg} onChange={(e) => setFiltroOrg(e.target.value)} aria-label="Filtrar por cliente">
+              <Selector className={`${claseInput} !w-auto min-w-[220px]`} value={filtroOrg} onChange={(e) => setFiltroOrg(e.target.value)} aria-label="Filtrar por cliente">
                 <option value="todas">Todos los clientes</option>
                 <option value={PROPIOS}>Propios de FIRMA</option>
                 {Object.entries(orgs)
@@ -207,7 +208,7 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
                       {nombre}
                     </option>
                   ))}
-              </select>
+              </Selector>
             )}
             <input className={`${claseInput} !w-full tab:!w-72`} placeholder="Buscar por documento o firmante" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar envíos" />
           </div>
@@ -546,30 +547,30 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
             </Campo>
             <div className="grid grid-cols-1 tab:grid-cols-2 gap-5">
               <Campo etiqueta="Plazo para firmar">
-                <select value={dias} onChange={(e) => setDias(Number(e.target.value))} className={claseInput}>
+                <Selector value={dias} onChange={(e) => setDias(Number(e.target.value))} className={claseInput}>
                   {[3, 7, 15, 30, 60, 90].map((d) => (
                     <option key={d} value={d}>
                       {d} días
                     </option>
                   ))}
-                </select>
+                </Selector>
               </Campo>
               {esAdmin && (
                 <Campo etiqueta="En nombre de">
-                  <select value={orgId} onChange={(e) => setOrgId(e.target.value)} className={claseInput}>
+                  <Selector value={orgId} onChange={(e) => setOrgId(e.target.value)} className={claseInput}>
                     <option value="">FIRMA (envío propio)</option>
                     {orgs.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.nombre}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </Campo>
               )}
             </div>
             {clientesCrm.length > 0 && (
               <Campo etiqueta="Cliente del CRM (opcional)" ayuda="Si es el contrato de un cliente del CRM, vinculalo. Cuando firman todos, el cliente pasa solo a Firmado y la ficha muestra el seguimiento.">
-                <select value={clienteCrm} onChange={(e) => vincular(e.target.value)} className={claseInput}>
+                <Selector value={clienteCrm} onChange={(e) => vincular(e.target.value)} className={claseInput}>
                   <option value="">Sin vincular</option>
                   {clientesCrm.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -577,12 +578,12 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
                       {c.codigo ? ` · ${c.codigo}` : ''}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </Campo>
             )}
             {puedeEquipo && Boolean(orgEnvio) && (
               <Campo etiqueta="Persona del equipo (opcional)" ayuda="Si es el contrato de alguien de tu equipo, vinculalo. Queda en Documentos › Contratos con tu equipo, con su estado y el PDF firmado.">
-                <select value={miembro} onChange={(e) => vincularEquipo(e.target.value)} className={claseInput}>
+                <Selector value={miembro} onChange={(e) => vincularEquipo(e.target.value)} className={claseInput}>
                   <option value="">Sin vincular</option>
                   {equipo.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -590,7 +591,7 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
                     </option>
                   ))}
                   <option value={OTRA_PERSONA}>Otra persona (escribir el nombre)</option>
-                </select>
+                </Selector>
               </Campo>
             )}
             {miembro === OTRA_PERSONA && (
@@ -599,13 +600,13 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
                   <input value={personaNueva} onChange={(e) => setPersonaNueva(e.target.value)} maxLength={120} className={claseInput} placeholder="Santiago Ávalos" />
                 </Campo>
                 <Campo etiqueta="Rol">
-                  <select value={rolNuevo} onChange={(e) => setRolNuevo(e.target.value as RolComercial)} className={claseInput}>
+                  <Selector value={rolNuevo} onChange={(e) => setRolNuevo(e.target.value as RolComercial)} className={claseInput}>
                     {ROLES_ELEGIBLES.map((r) => (
                       <option key={r} value={r}>
                         {ROL_COMERCIAL[r]}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </Campo>
                 {rolNuevo === 'otro' && (
                   <Campo etiqueta="¿Qué rol tiene?" ayuda="Sale al lado de su nombre en la tarjeta del contrato.">
@@ -617,7 +618,7 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
             )}
             {miembro && (
               <Campo etiqueta="Vencimiento del contrato (opcional)" ayuda="El día en que termina el contrato, no el plazo para firmar. Sale en la tarjeta de la persona y se puede cambiar después.">
-                <input type="date" value={venceContrato} onChange={(e) => setVenceContrato(e.target.value)} className={claseInput} />
+                <Fecha value={venceContrato} onChange={(e) => setVenceContrato(e.target.value)} className={claseInput} />
               </Campo>
             )}
             {!esAdmin && organizacion && <p className="text-sm text-piedra">Los mails salen a nombre de {organizacion.nombre} vía FIRMA.</p>}
@@ -1093,13 +1094,13 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
                         : 'Se cuenta desde hoy y queda en el registro. El envío se reabre con las firmas que ya tenía y los mismos enlaces.'
                     }
                   >
-                    <select value={diasExtra} onChange={(e) => setDiasExtra(Number(e.target.value))} className={claseInput}>
+                    <Selector value={diasExtra} onChange={(e) => setDiasExtra(Number(e.target.value))} className={claseInput}>
                       {[3, 7, 15, 30, 60, 90].map((d) => (
                         <option key={d} value={d}>
                           {d} días
                         </option>
                       ))}
-                    </select>
+                    </Selector>
                   </Campo>
                   <div className="flex gap-3">
                     <Button type="submit" variant="dark" size="sm" disabled={ocupado === 'extender'}>
