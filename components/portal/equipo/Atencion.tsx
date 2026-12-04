@@ -355,39 +355,39 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
             {lidera ? 'Todavía no hay nadie en el equipo. Sumalo desde Personas para medir sus chats.' : 'No estás en el equipo de la empresa, así que no hay chats tuyos para ver. Pedile al titular que te sume.'}
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13.5px]">
+          <div className="overflow-x-auto px-4 pb-4">
+            <table className="tabla tabla-media min-w-[680px]">
               <thead>
-                <tr className="text-left text-[12px] uppercase tracking-[0.05em] text-piedra border-b border-separador">
-                  <th className="px-5 py-2.5 font-semibold">Persona</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">Chats</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">Respuesta típica</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">Las más lentas</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">En meta</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">Sin respuesta</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">Seguimientos</th>
-                  {lidera && <th className="px-5 py-2.5 font-semibold">Aviso</th>}
+                <tr>
+                  <th>Persona</th>
+                  <th className="num">Chats</th>
+                  <th className="num">Respuesta típica</th>
+                  <th className="num">Las más lentas</th>
+                  <th className="num">En meta</th>
+                  <th className="num">Sin respuesta</th>
+                  <th className="num">Seguimientos</th>
+                  {lidera && <th>Aviso</th>}
                 </tr>
               </thead>
               <tbody>
                 {visibles.map((m) => {
                   const r = porPersona.get(m.id);
                   return (
-                    <tr key={m.id} className="border-b border-separador last:border-0">
-                      <td className="px-5 py-3">
+                    <tr key={m.id}>
+                      <td className="whitespace-nowrap">
                         <span className="font-semibold">{m.nombre}</span>
                         <span className="block text-[12px] text-piedra">{rolDe(m)}</span>
                       </td>
-                      <td className="px-3 py-3 text-right tabular-nums">{r?.chats ?? 0}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{duracionCorta(r?.mediana_seg)}</td>
-                      <td className="px-3 py-3 text-right tabular-nums" title="El 10% más lento tardó esto o más">
+                      <td className="num">{r?.chats ?? 0}</td>
+                      <td className="num">{duracionCorta(r?.mediana_seg)}</td>
+                      <td className="num" title="El 10% más lento tardó esto o más">
                         {duracionCorta(r?.p90_seg)}
                       </td>
-                      <td className="px-3 py-3 text-right tabular-nums">{r ? porcentaje(r.en_meta, r.turnos_en_horario) : '—'}</td>
-                      <td className={`px-3 py-3 text-right tabular-nums ${r && r.sin_respuesta > 0 ? 'text-peligro font-semibold' : ''}`}>{r?.sin_respuesta ?? 0}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{r?.seguimientos ?? 0}</td>
+                      <td className="num">{r ? porcentaje(r.en_meta, r.turnos_en_horario) : '—'}</td>
+                      <td className={`num ${r && r.sin_respuesta > 0 ? 'text-peligro font-semibold' : ''}`}>{r?.sin_respuesta ?? 0}</td>
+                      <td className="num">{r?.seguimientos ?? 0}</td>
                       {lidera && (
-                        <td className="px-5 py-3">
+                        <td>
                           <Interruptor
                             activo={Boolean(m.chats_aviso_en)}
                             alCambiar={soloLectura ? undefined : (v) => void marcarAviso(m, v)}
