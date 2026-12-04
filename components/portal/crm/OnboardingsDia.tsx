@@ -13,9 +13,11 @@ import { claseBotonHero } from '../../Button';
  * por hora; con la vista de calendario se ve el mes y se elige otro día.
  * El cliente lleva a su ficha del CRM y, al lado, se copia el enlace del
  * contrato: el de firma del cliente si está en firma, o el contrato firmado.
+ * Sin `orgId` (el inicio de FIRMA) junta los de todas las empresas, sin las
+ * demo, y cada cliente dice a qué cuenta pertenece.
  */
 
-type Fila = Pick<ClienteCrm, 'id' | 'nombre' | 'email' | 'servicio' | 'fecha_onboarding' | 'estado_firma' | 'link_contrato_servicio' | 'responsable' | 'responsable_id' | 'closer_id'>;
+type Fila = Pick<ClienteCrm, 'id' | 'nombre' | 'email' | 'servicio' | 'fecha_onboarding' | 'estado_firma' | 'link_contrato_servicio' | 'responsable' | 'responsable_id' | 'closer_id' | 'organizacion_id'>;
 
 /** Día en la hora del navegador, igual que el campo de la ficha. */
 const diaDe = (iso: string): string => {
@@ -48,7 +50,8 @@ const DIAS_SEMANA = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
 const claseFlecha = claseBotonHero('ghost', 'md', false, true);
 
-export const OnboardingsDia: React.FC<{ orgId: string }> = ({ orgId }) => {
+export const OnboardingsDia: React.FC<{ orgId?: string }> = ({ orgId }) => {
+  const todas = !orgId;
   const hoy = hoyISO();
   const [dia, setDia] = useState(hoy);
   const [vista, setVista] = useState<'dia' | 'calendario'>('dia');
@@ -56,6 +59,18 @@ export const OnboardingsDia: React.FC<{ orgId: string }> = ({ orgId }) => {
   const [filas, setFilas] = useState<Fila[] | null>(null);
   const [equipo, setEquipo] = useState<IntegranteEquipo[]>([]);
   const [enlaces, setEnlaces] = useState<Record<string, string>>({});
+  const [cuentas, setCuentas] = useState<Record<string, string> | null>(todas ? null : {});
+
+  // Con todas las empresas: el nombre de cada cuenta, sin las demo.
+  useEffect(() => {
+    if (!supabase || !todas) return;
+    supabase
+      .from('organizaciones')
+      .select('id, nombre, demo')
+      .then(({ data }) =>
+        setCuentas(Object.fromEntries(((data ?? []) as { id: string; nombre: string; demo: boolean | null }[]).filter((o) => !o.demo).map((o) => [o.id, o.nombre]))),
+      );
+  }, [todas]);
 
   // Se trae el mes visible entero: alcanza para el día y para el calendario.
   const mesConsulta = vista === 'calendario' ? mes : dia.slice(0, 7);
@@ -64,10 +79,11 @@ export const OnboardingsDia: React.FC<{ orgId: string }> = ({ orgId }) => {
     let vivo = true;
     const desde = inicioLocal(`${mesConsulta}-01`);
     const hasta = new Date(desde.getFullYear(), desde.getMonth() + 1, 1);
-    supabase
+    let consulta = supabase
       .from('crm_clientes')
-      .select('id, nombre, email, servicio, fecha_onboarding, estado_firma, link_contrato_servicio, responsable, responsable_id, closer_id')
-      .eq('organizacion_id', orgId)
+      .select('id, nombre, email, servicio, fecha_onboarding, estado_firma, link_contrato_servicio, responsable, responsable_id, closer_id, organizacion_id');
+    if (orgId) consulta = consulta.eq('organizacion_id', orgId);
+    consulta
       .neq('estado_firma', 'Baja')
       .gte('fecha_onboarding', desde.toISOString())
       .lt('fecha_onboarding', hasta.toISOString())
@@ -80,14 +96,14 @@ export const OnboardingsDia: React.FC<{ orgId: string }> = ({ orgId }) => {
 
   useEffect(() => {
     if (!supabase) return;
-    supabase
-      .from('equipo_miembros')
-      .select('*')
-      .eq('organizacion_id', orgId)
-      .then(({ data }) => setEquipo((data ?? []) as IntegranteEquipo[]));
+    let consulta = supabase.from('equipo_miembros').select('*');
+    if (orgId) consulta = consulta.eq('organizacion_id', orgId);
+    consulta.then(({ data }) => setEquipo((data ?? []) as IntegranteEquipo[]));
   }, [orgId]);
 
-  const delDia = useMemo(() => (filas ?? []).filter((f) => f.fecha_onboarding && diaDe(f.fecha_onboarding) === dia), [filas, dia]);
+  // Con todas las empresas, solo las de cuentas conocidas (así quedan afuera las demo).
+  const visibles = useMemo(() => (filas && cuentas ? (todas ? filas.filter((f) => f.organizacion_id in cuentas) : filas) : null), [filas, cuentas, todas]);
+  const delDia = useMemo(() => (visibles ?? []).filter((f) => f.fecha_onboarding && diaDe(f.fecha_onboarding) === dia), [visibles, dia]);
 
   // Enlace de firma de cada cliente del día con el contrato en firma. No se guarda: lo calcula el servidor.
   const clavesDia = delDia.map((f) => f.id).join(',');
@@ -154,7 +170,7 @@ export const OnboardingsDia: React.FC<{ orgId: string }> = ({ orgId }) => {
     const ultimo = new Date(primero.getFullYear(), primero.getMonth() + 1, 0).getDate();
     const corrimiento = (primero.getDay() + 6) % 7; // la semana arranca el lunes
     const porDia: Record<string, number> = {};
-    for (const f of filas ?? []) if (f.fecha_onboarding) porDia[diaDe(f.fecha_onboarding)] = (porDia[diaDe(f.fecha_onboarding)] ?? 0) + 1;
+    for (const f of visibles ?? []) if (f.fecha_onboarding) porDia[diaDe(f.fecha_onboarding)] = (porDia[diaDe(f.fecha_onboarding)] ?? 0) + 1;
     const moverMes = (n: number) => {
       const x = new Date(primero.getFullYear(), primero.getMonth() + n, 1);
       setMes(`${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`);
@@ -226,7 +242,7 @@ export const OnboardingsDia: React.FC<{ orgId: string }> = ({ orgId }) => {
           </button>
         )}
       </div>
-      {filas === null ? (
+      {visibles === null ? (
         <p className="px-5 desk:px-6 py-6 text-[14px] text-piedra">Cargando los onboardings…</p>
       ) : !delDia.length ? (
         <p className="px-5 desk:px-6 py-6 text-[14px] text-piedra">{dia === hoy ? 'No hay onboardings para hoy.' : 'No hay onboardings ese día.'}</p>
@@ -244,6 +260,7 @@ export const OnboardingsDia: React.FC<{ orgId: string }> = ({ orgId }) => {
                     {f.nombre}
                   </Enlace>
                   <span className="text-[13px] text-piedra truncate">
+                    {todas && <span className="font-semibold text-tinta">{cuentas?.[f.organizacion_id]} · </span>}
                     {[f.servicio, responsable && `Account Manager ${responsable}`, closer && `Closer ${closer}`].filter(Boolean).join(' · ') || 'Sin responsable asignado'}
                   </span>
                 </span>
