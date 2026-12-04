@@ -46,6 +46,8 @@
 @import "@heroui/styles/components/alert.css" layer(components);
 
 /* Ventanas */
+@import "@heroui/styles/components/modal.css" layer(components);
+@import "@heroui/styles/components/drawer.css" layer(components);
 @import "@heroui/styles/components/alert-dialog.css" layer(components);
 @import "@heroui/styles/components/toast.css" layer(components);
 

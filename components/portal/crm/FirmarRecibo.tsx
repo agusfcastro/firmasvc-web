@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { PenLine, ShieldCheck, Type, X } from 'lucide-react';
 import { Button } from '../../Button';
 import { Aviso, Campo, claseInput } from '../ui';
@@ -7,6 +7,7 @@ import { Lienzo, nombreComoImagen } from '../../firma/Lienzo';
 import { descargar, generarPdfConLugar, nombreArchivo, type Logo } from '../../comprobantes/pdf';
 import type { DatosComprobante } from '../../comprobantes/modelo';
 import { Opciones } from '../campos';
+import { Ventana } from '../ventana';
 
 /** El mismo texto que registra el servidor (api/firma/firmar.ts, CONSENTIMIENTO). */
 const CONSENTIMIENTO =
@@ -51,25 +52,11 @@ export const CuadroFirma: React.FC<{ abierto: boolean; nombre: string; ocupado: 
   const [escrito, setEscrito] = useState(nombre);
   const [acepto, setAcepto] = useState(false);
 
-  useEffect(() => {
-    if (!abierto) return;
-    const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && !ocupado && alCerrar();
-    window.addEventListener('keydown', alTeclear);
-    return () => window.removeEventListener('keydown', alTeclear);
-  }, [abierto, ocupado, alCerrar]);
-
   if (!abierto) return null;
   const imagen = modo === 'dibujada' ? dibujo : nombreComoImagen(escrito);
 
   return (
-    <div className="fixed inset-0 z-50 bg-tinta/50 flex items-end tab:items-center justify-center p-0 tab:p-6" onClick={() => !ocupado && alCerrar()}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="titulo-firma"
-        className="w-full tab:max-w-[560px] max-h-[92vh] overflow-y-auto bg-marfil rounded-t-[16px] tab:rounded-control p-5 tab:p-7 flex flex-col gap-5"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Ventana etiquetadaPor="titulo-firma" alCerrar={alCerrar} bloqueada={ocupado} tamano="md" className="max-h-[92vh] overflow-y-auto flex flex-col gap-5">
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
             <h2 id="titulo-firma" className="text-[20px] font-semibold">
@@ -118,7 +105,6 @@ export const CuadroFirma: React.FC<{ abierto: boolean; nombre: string; ocupado: 
         <Button type="button" fullWidth disabled={ocupado || !acepto || !imagen} onClick={() => imagen && alFirmar({ imagen, tipo: modo })}>
           <ShieldCheck size={17} /> {ocupado ? 'Firmando' : 'Firmar y descargar'}
         </Button>
-      </div>
-    </div>
+    </Ventana>
   );
 };

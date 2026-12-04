@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { Alert, Button as BotonHero, Description as DescripcionHero, Dropdown, Label as RotuloHero, Switch, Tabs } from '@heroui/react';
 import { DensidadBotones } from '../Button';
+import { Hoja } from './ventana';
 import { supabase } from './supabase';
 import { navegar, marcarSalida } from './navegacion';
 import { salirVistaPrevia, useVistaPrevia } from './vistaPrevia';
@@ -428,34 +429,16 @@ const HojaMenu: React.FC<{
   );
 };
 
-/** Hoja del menú en el celular. Sube desde abajo y se cierra tocando afuera, con la X o con Escape. */
-const PanelMenu: React.FC<{ abierto: boolean; alCerrar: () => void; children: React.ReactNode }> = ({ abierto, alCerrar, children }) => {
-  const cerrarRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!abierto) return;
-    cerrarRef.current?.focus();
-    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && alCerrar();
-    const desborde = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    document.addEventListener('keydown', tecla);
-    return () => {
-      document.body.style.overflow = desborde;
-      document.removeEventListener('keydown', tecla);
-    };
-  }, [abierto, alCerrar]);
-  if (!abierto) return null;
-  return (
-    <div className="desk:hidden fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label="Menú del portal">
-      <button type="button" aria-label="Cerrar el menú" tabIndex={-1} onClick={alCerrar} className="hoja-fondo absolute inset-0 bg-tinta/55" />
-      <div className="lateral hoja-menu relative w-full max-h-[88vh] overflow-y-auto overscroll-contain rounded-t-[22px] bg-tinta pb-[env(safe-area-inset-bottom)]">
-        <button ref={cerrarRef} type="button" onClick={alCerrar} aria-label="Cerrar el menú" className="absolute right-3 top-[26px] z-10 w-10 h-10 grid place-items-center rounded-[10px] text-lateral-texto hover:text-marfil hover:bg-marfil/[0.06]">
-          <X size={20} aria-hidden="true" />
-        </button>
-        {children}
-      </div>
-    </div>
-  );
-};
+/** Hoja del menú en el celular, con el Drawer de HeroUI. Sube desde abajo y se cierra tocando afuera, con la X o con Escape. */
+const PanelMenu: React.FC<{ abierto: boolean; alCerrar: () => void; children: React.ReactNode }> = ({ abierto, alCerrar, children }) =>
+  abierto ? (
+    <Hoja etiqueta="Menú del portal" alCerrar={alCerrar} className="lateral desk:hidden relative !p-0 !gap-0 max-h-[88vh] overflow-y-auto overscroll-contain rounded-t-[22px] bg-tinta pb-[env(safe-area-inset-bottom)]">
+      <button type="button" onClick={alCerrar} aria-label="Cerrar el menú" className="absolute right-3 top-[26px] z-10 w-10 h-10 grid place-items-center rounded-[10px] text-lateral-texto hover:text-marfil hover:bg-marfil/[0.06]">
+        <X size={20} aria-hidden="true" />
+      </button>
+      {children}
+    </Hoja>
+  ) : null;
 
 /* ------------------------------------------------------------------ */
 /* Barra de íconos y panel de la sección (computadora), estilo ClickUp */
