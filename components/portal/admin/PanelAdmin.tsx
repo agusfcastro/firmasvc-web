@@ -11,6 +11,7 @@ import { Formularios } from './Formularios';
 import { Abonos } from './Abonos';
 import { NewsletterAdmin } from './Newsletter';
 import { CalidadIa } from './CalidadIa';
+import { Fichas } from './Fichas';
 
 
 export const PanelAdmin: React.FC<{ perfil: Perfil; ruta: string }> = ({ perfil, ruta }) => (
@@ -28,7 +29,7 @@ export const PanelAdmin: React.FC<{ perfil: Perfil; ruta: string }> = ({ perfil,
       <NavegacionDePagina>
         <PestanasEnlace etiqueta="Secciones de Administración" items={PESTANAS_ADMIN.map((p) => ({ a: p.ruta, titulo: p.titulo, activa: ruta === p.ruta }))} />
       </NavegacionDePagina>
-      {ruta === '/portal/admin/clientes' ? <Clientes /> : ruta === '/portal/admin/agendas' ? <Agendas /> : ruta === '/portal/admin/documentos' ? <Documentos /> : ruta === '/portal/admin/formularios' ? <Formularios /> : ruta === '/portal/admin/abonos' ? <Abonos /> : ruta === '/portal/admin/newsletter' ? <NewsletterAdmin /> : ruta === '/portal/admin/calidad' ? <CalidadIa /> : ruta === '/portal/admin/registro' ? <Registro /> : <Usuarios yo={perfil} />}
+      {ruta === '/portal/admin/clientes' ? <Clientes /> : ruta === '/portal/admin/fichas' ? <Fichas /> : ruta === '/portal/admin/agendas' ? <Agendas /> : ruta === '/portal/admin/documentos' ? <Documentos /> : ruta === '/portal/admin/formularios' ? <Formularios /> : ruta === '/portal/admin/abonos' ? <Abonos /> : ruta === '/portal/admin/newsletter' ? <NewsletterAdmin /> : ruta === '/portal/admin/calidad' ? <CalidadIa /> : ruta === '/portal/admin/registro' ? <Registro /> : <Usuarios yo={perfil} />}
     </div>
   </Marco>
 );

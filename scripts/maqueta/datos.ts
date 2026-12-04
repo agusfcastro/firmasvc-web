@@ -423,7 +423,56 @@ export const RPC: Record<string, unknown> = {
   chat_analisis_leer: ({ p_analisis }: { p_analisis?: string }) => analisisLeer(String(p_analisis)),
 };
 
+/** Fichas de ingreso (0084): Norte la envió y espera revisión, Delta ya está aprobada y la demo no la empezó. */
+const fichaNorte: Fila = {
+  organizacion_id: 'org-norte',
+  estado: 'enviada',
+  tiene_sociedad: 'si',
+  prioridades: ['equipo', 'clientes', 'servicio', 'marca'],
+  enviada_en: iso(hoy - 5 * 3600_000),
+  nota_firma: null,
+  plan_30_dias: null,
+  revisada_en: null,
+  actualizado_en: iso(hoy - 5 * 3600_000),
+  respuestas: {
+    empresa: { nombre_comercial: 'Estudio Norte', rubro: 'Marketing para médicos', tipo_negocio: 'consultoria', monedas: ['USD'] },
+    sociedad: { tipo: 'LLC', razon_social: 'Estudio Norte LLC', numero_fiscal: '88-1234567', pais: 'US' },
+    preocupacion: 'Un closer se fue la semana pasada y se llevó dos clientes. No tenía contrato firmado.',
+    equipo: [
+      { nombre: 'Sofía Herrera', email: 'sofia@estudionorte.test', rol: 'csm', contratacion: 'monotributo' },
+      { nombre: 'Bruno Díaz', email: 'bruno@estudionorte.test', rol: 'closer', contratacion: 'sin_contrato' },
+      { nombre: 'Lucía Paz', email: 'lucia@estudionorte.test', rol: 'otro', cargo: 'Editora de video' },
+    ],
+    enlaces: [{ url: 'https://estudionorte.test', nota: 'Landing' }, { url: 'https://estudionorte.test/checkout', nota: 'Página de pago' }],
+    contacto: { nombre: 'Martina Norte', telefono: '+1 305 555 0101', horario: 'De 9 a 17, hora de Miami' },
+  },
+  equipo_invitado: [
+    { email: 'sofia@estudionorte.test', estado: 'invitado' },
+    { email: 'bruno@estudionorte.test', estado: 'invitado' },
+    { email: 'lucia@estudionorte.test', estado: 'ya_tiene_cuenta', detalle: 'Tiene cuenta en otra empresa. FIRMA la suma a mano.' },
+  ],
+};
+const fichasIngreso: Fila[] = [
+  fichaNorte,
+  {
+    ...fichaNorte,
+    organizacion_id: 'org-delta',
+    estado: 'aprobada',
+    tiene_sociedad: 'no',
+    prioridades: ['clientes', 'sociedad', 'equipo', 'servicio', 'marca'],
+    plan_30_dias: 'Semana 1: contrato de servicios nuevo con política de reembolso clara.\nSemana 2: constitución de la SAS.\nSemanas 3 y 4: contratos con el equipo comercial.',
+    revisada_en: iso(hoy - DIA),
+    respuestas: { empresa: { nombre_comercial: 'Academia Delta' } },
+    equipo_invitado: [],
+  },
+];
+
 export const DATOS: Record<string, Fila[]> = {
+  fichas_ingreso: fichasIngreso,
+  ficha_ingreso_archivos: [
+    { id: 'fa-1', organizacion_id: 'org-norte', tipo: 'sociedad', ruta: 'org-norte/articles.pdf', nombre: 'Articles of Organization.pdf', bytes: 412_000, creado_en: iso(hoy - 6 * 3600_000) },
+    { id: 'fa-2', organizacion_id: 'org-norte', tipo: 'contrato_clientes', ruta: 'org-norte/contrato.docx', nombre: 'Contrato mentoría 2026.docx', bytes: 58_000, creado_en: iso(hoy - 6 * 3600_000) },
+  ],
   interaccion_chat_metricas: chats,
   chat_analisis_codigos: [...catalogoChat.values()],
   interacciones: chatsInteracciones,
