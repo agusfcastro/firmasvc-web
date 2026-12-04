@@ -170,7 +170,7 @@ Starter reemplazó a Gold y Black en la 0059. Los abonos cobran la oferta de `CL
 | Llamadas de Fathom | `/portal/crm/llamadas` | Recepción y vínculo funcionando. Análisis de las de venta con Claude, revisión de FIRMA y carga manual de transcripciones (fase 5, migración 0067, aplicada en producción el 17 de noviembre de 2026; el código todavía sin publicar). Faltan verificar los campos de Fathom con una cuenta real |
 | Documentos y Protocolos | `/portal/documentos`, `/portal/protocolos` | En producción. Los videos de protocolos no están cargados |
 | Firma electrónica | `/portal/firmas` | En producción, con registro de auditoría encadenado y sello |
-| Asuntos | `/portal/asuntos` | En producción, con chat en vivo, bitácora y documentos. Cartera del responsable pendiente de la 0057 |
+| Asuntos | `/portal/asuntos` | En producción, con chat en vivo, bitácora y documentos. El responsable de cada cliente ve sus asuntos (0057, aplicada) |
 | Pedidos de contrato | `/portal/pedidos/closer` | En producción, solo modelo de closer |
 | Agenda | `/portal/agenda` | En producción |
 | Pagos | `/portal/pagos` | En producción con dLocal Go. Cuotas, pago completo y pesos desde la 0061, al dólar cripto desde el 26/11/2026, pendientes de probar en sandbox |
