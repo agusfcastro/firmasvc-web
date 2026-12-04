@@ -158,8 +158,8 @@ export const OnboardingsDia: React.FC<{ orgId?: string }> = ({ orgId }) => {
           setVista(v);
         }}
         opciones={[
-          { valor: 'dia', texto: <><List size={14} aria-hidden="true" /> Día</> },
-          { valor: 'calendario', texto: <><CalendarDays size={14} aria-hidden="true" /> Calendario</> },
+          { valor: 'dia', texto: <><List size={14} aria-hidden="true" /> <span className="max-[419px]:sr-only">Día</span></> },
+          { valor: 'calendario', texto: <><CalendarDays size={14} aria-hidden="true" /> <span className="max-[419px]:sr-only">Calendario</span></> },
         ]}
       />
     </div>
@@ -256,7 +256,7 @@ export const OnboardingsDia: React.FC<{ orgId?: string }> = ({ orgId }) => {
               <li key={f.id} className="border-b border-separador last:border-b-0 px-5 desk:px-6 py-3.5 flex items-center gap-4">
                 <span className="w-14 shrink-0 font-heading font-bold text-[16px] tabular-nums">{hora(f.fecha_onboarding!)}</span>
                 <span className="flex flex-col min-w-0 flex-1">
-                  <Enlace a={`/portal/crm/${f.id}`} className="font-medium text-[15px] truncate hover:text-bosque underline-offset-4 hover:underline">
+                  <Enlace a={todas ? `/portal/crm/${f.id}?org=${f.organizacion_id}` : `/portal/crm/${f.id}`} className="font-medium text-[15px] truncate hover:text-bosque underline-offset-4 hover:underline">
                     {f.nombre}
                   </Enlace>
                   <span className="text-[13px] text-piedra truncate">
