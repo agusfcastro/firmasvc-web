@@ -50,6 +50,7 @@ import {
 } from './reglasCasos';
 import { Selector, Fecha } from '../campos';
 import { claseBotonHero } from '../../Button';
+import { confirmar } from '../confirmar';
 
 /**
  * Casos de conflicto del CRM. Registro de reclamos y pedidos de reembolso de
@@ -397,7 +398,7 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
 
   async function borrar() {
     if (!supabase || !borrador?.id) return;
-    if (!window.confirm('¿Eliminar este caso? Deja de contar en los indicadores, se elimina su asunto de Estado de asuntos y la baja queda en el historial del cliente.')) return;
+    if (!(await confirmar({ titulo: '¿Eliminar este caso?', detalle: 'Deja de contar en los indicadores, se elimina su asunto de Estado de asuntos y la baja queda en el historial del cliente.', accion: 'Eliminar el caso' }))) return;
     // Los archivos del asunto se leen antes, porque al borrar el caso la base borra el asunto y su lista.
     const { data: archivos } = borrador.asunto_id
       ? await supabase.from('asunto_archivos').select('ruta').eq('asunto_id', borrador.asunto_id)

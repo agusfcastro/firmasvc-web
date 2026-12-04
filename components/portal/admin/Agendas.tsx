@@ -6,6 +6,7 @@ import { Aviso, Campo, Etiqueta, Interruptor, claseInput } from '../ui';
 import { Selector } from '../campos';
 import type { Agenda, Organizacion } from '../tipos';
 import { TiempoAgenda } from './TiempoAgenda';
+import { confirmar } from '../confirmar';
 
 import { mensajeAmable } from '../errores';
 type Borrador = Omit<Agenda, 'id'> & { id?: string };
@@ -56,7 +57,7 @@ export const Agendas: React.FC = () => {
   }
 
   async function borrar(a: Agenda) {
-    if (!supabase || !window.confirm(`¿Eliminar la agenda «${a.titulo}»?`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Eliminar la agenda «${a.titulo}»?`, accion: 'Eliminar' }))) return;
     const { error: err } = await supabase.from('agendas').delete().eq('id', a.id);
     if (err) setError(mensajeAmable(err));
     void cargar();

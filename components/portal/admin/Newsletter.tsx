@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Etiqueta, claseInput } from '../ui';
+import { confirmar } from '../confirmar';
 import { Fecha } from '../campos';
 
 import { mensajeAmable } from '../errores';
@@ -111,7 +112,7 @@ export const NewsletterAdmin: React.FC = () => {
   }
 
   async function borrar(n: Newsletter) {
-    if (!supabase || !window.confirm(`¿Eliminar la newsletter del ${fechaLarga(n.semana)}?`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Eliminar la newsletter del ${fechaLarga(n.semana)}?`, accion: 'Eliminar' }))) return;
     const { error: err } = await supabase.from('newsletters').delete().eq('id', n.id);
     if (err) setError(mensajeAmable(err));
     void cargar();
@@ -120,7 +121,7 @@ export const NewsletterAdmin: React.FC = () => {
   async function activar(n: Newsletter, activa: boolean) {
     if (!supabase) return;
     if (activa && n.semana < diaDe(new Date())) return setError('Ese lunes ya pasó. Cambiá la fecha para activarla.');
-    if (activa && !window.confirm(`¿Activar el envío? Sale el ${fechaLarga(n.semana)} a las 9 a todos los usuarios de las empresas activas.`)) return;
+    if (activa && !(await confirmar({ titulo: '¿Activar el envío?', detalle: `Sale el ${fechaLarga(n.semana)} a las 9 a todos los usuarios de las empresas activas.`, accion: 'Activar el envío', peligro: false }))) return;
     setError(null);
     setOk(null);
     const { error: err } = await supabase.from('newsletters').update({ activa, actualizado_en: new Date().toISOString() }).eq('id', n.id);

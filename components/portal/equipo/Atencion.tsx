@@ -26,6 +26,7 @@ import {
   type ResumenChats,
   type Rol,
 } from './chats';
+import { confirmar } from '../confirmar';
 
 /**
  * Atención por WhatsApp (migración 0082). Cómo le contesta el equipo a los
@@ -167,7 +168,7 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
 
   async function marcarAviso(m: IntegranteEquipo, avisado: boolean) {
     if (!supabase) return;
-    if (!avisado && !window.confirm(`¿Quitamos el aviso de ${m.nombre}? No se van a poder subir chats nuevos suyos hasta marcarlo otra vez.`)) return;
+    if (!avisado && !(await confirmar({ titulo: `¿Quitamos el aviso de ${m.nombre}?`, detalle: 'No se van a poder subir chats nuevos suyos hasta marcarlo otra vez.', accion: 'Quitar el aviso' }))) return;
     const { error: e } = await supabase.rpc('equipo_chats_aviso', { p_miembro: m.id, p_avisado: avisado });
     if (e) return setError(mensajeAmable(e));
     await recargarEquipo();
@@ -176,7 +177,7 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
   /** Saca un chat subido por error. Con «Deshacer» no pregunta: el chat se acaba de subir. */
   async function borrar(c: ChatHecho, preguntar: boolean) {
     if (!supabase) return;
-    if (preguntar && !window.confirm(`¿Borramos el chat con ${c.nombre}? Se van sus mensajes y sus cifras. Si fue un error, después lo podés volver a subir.`)) return;
+    if (preguntar && !(await confirmar({ titulo: `¿Borramos el chat con ${c.nombre}?`, detalle: 'Se van sus mensajes y sus cifras. Si fue un error, después lo podés volver a subir.', accion: 'Borrar el chat' }))) return;
     const { error: e } = await supabase.rpc('chat_borrar', { p_interaccion: c.interaccion_id });
     if (e) return setError(mensajeAmable(e));
     setAviso({ texto: `Se borró el chat con ${c.nombre} y sus cifras.` });

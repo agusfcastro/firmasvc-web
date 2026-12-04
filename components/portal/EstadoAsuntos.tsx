@@ -49,6 +49,7 @@ import {
 } from './asuntos';
 import { mensajeAmable } from './errores';
 import { claseBotonHero } from '../Button';
+import { confirmar } from './confirmar';
 
 /**
  * Estado de asuntos en /portal/asuntos y /portal/asuntos/:id.
@@ -753,10 +754,10 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
 
   async function borrar() {
     if (!supabase || !asunto) return;
-    const aviso = caso
-      ? '¿Eliminar este asunto? Se elimina también su caso de conflicto, que deja de contar en los indicadores, con el chat, la bitácora y los documentos. No se puede deshacer.'
-      : '¿Eliminar este asunto? Se eliminan el chat, la bitácora y los documentos. No se puede deshacer.';
-    if (!window.confirm(aviso)) return;
+    const detalle = caso
+      ? 'Se elimina también su caso de conflicto, que deja de contar en los indicadores, con el chat, la bitácora y los documentos. No se puede deshacer.'
+      : 'Se eliminan el chat, la bitácora y los documentos. No se puede deshacer.';
+    if (!(await confirmar({ titulo: '¿Eliminar este asunto?', detalle, accion: 'Eliminar el asunto' }))) return;
     setOcupado('borrar');
     setError(null);
     // Los archivos se leen antes, porque al borrar el asunto la base borra su lista.
@@ -1354,7 +1355,7 @@ const Documentos: React.FC<{
   }
 
   async function borrar(a: Archivo) {
-    if (!supabase || !window.confirm(`¿Borrar ${a.nombre}? No se puede deshacer.`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Borrar ${a.nombre}?`, detalle: 'No se puede deshacer.', accion: 'Borrar' }))) return;
     setOcupado(`borrar-${a.id}`);
     // Las versiones se leen antes, porque al borrar el documento la base borra su lista.
     const versiones = await rutasDeVersiones('archivo_id', [a.id]);

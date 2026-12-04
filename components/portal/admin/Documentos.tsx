@@ -10,6 +10,7 @@ import { MODELOS, type ClaveModelo } from '../pedidos/modelos';
 import { seccionPersona, type ModeloPropio } from '../pedidos/propio';
 import { CARGOS_ESTANDAR, ROLES_ELEGIBLES, ROL_COMERCIAL, cargoNormal, rolDe, type IntegranteEquipo, type RolComercial } from '../crm/tipos';
 import { fechaCorta, type Area, type Documento, type Organizacion, type SeccionDocumento } from '../tipos';
+import { confirmar } from '../confirmar';
 
 import { mensajeAmable } from '../errores';
 import { claseBotonHero } from '../../Button';
@@ -358,7 +359,7 @@ export const Documentos: React.FC = () => {
   }
 
   async function borrar(d: Documento) {
-    if (!supabase || !window.confirm(`¿Eliminar «${d.titulo}»? Deja de estar disponible en el portal.`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Eliminar «${d.titulo}»?`, detalle: d.archivo_ruta ? 'Deja de estar disponible en el portal y se borra su archivo.' : 'Deja de estar disponible en el portal.', accion: 'Eliminar' }))) return;
     setError(null);
     setOk(null);
     const { error: err } = await supabase.from('documentos').delete().eq('id', d.id);

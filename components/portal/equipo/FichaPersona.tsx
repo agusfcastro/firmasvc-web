@@ -10,6 +10,7 @@ import type { BaseEquipo } from './EquipoApp';
 import { FilaItem } from './Personas';
 import { entreManos, numerosDe, objetivosDe, riesgoLegalDe, tonoRendimiento, useDatosPersonas } from './personasDatos';
 import { fechaLarga, numero } from './tipos';
+import { confirmar } from '../confirmar';
 
 const TONO_RIESGO = { bajo: '#3f7a5f', medio: '#b7791f', alto: 'var(--color-peligro)' } as const;
 
@@ -38,7 +39,7 @@ export const FichaPersona: React.FC<{ base: BaseEquipo; id: string }> = ({ base,
     }
   }
   async function desconectar() {
-    if (!window.confirm('¿Desconectamos tu Google Calendar de este negocio? El equipo deja de ver tu agenda.')) return;
+    if (!(await confirmar({ titulo: '¿Desconectamos tu Google Calendar?', detalle: 'El equipo de este negocio deja de ver tu agenda.', accion: 'Desconectar' }))) return;
     setOcupadoGoogle(true);
     try {
       await pedirGoogle('desconectar', { org: orgId });

@@ -23,6 +23,7 @@ import {
 } from './reunionesDatos';
 import { claseBotonHero } from '../../Button';
 import { Selector, Fecha } from '../campos';
+import { confirmar } from '../confirmar';
 
 /** Un cliente para elegir con quién es la reunión. */
 export interface ClienteOpcion {
@@ -172,7 +173,7 @@ export const FormReunion: React.FC<{
 
   async function borrar() {
     if (!supabase || !inicial) return;
-    if (!window.confirm('¿Borramos esta reunión? No se puede deshacer.')) return;
+    if (!(await confirmar({ titulo: '¿Borramos esta reunión?', detalle: 'No se puede deshacer.', accion: 'Borrar la reunión' }))) return;
     setGuardando(true);
     const { data, error: e } = await supabase.from('crm_reuniones').delete().eq('id', inicial.id).select('id');
     setGuardando(false);

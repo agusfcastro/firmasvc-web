@@ -33,6 +33,7 @@ import {
 } from './formulario';
 import { mensajeAmable } from '../errores';
 import { claseBotonHero } from '../../Button';
+import { confirmar } from '../confirmar';
 
 /**
  * Pedidos de contrato en /portal/pedidos/<modelo> (nuevo) y /portal/pedidos/<id>.
@@ -281,7 +282,7 @@ export const Pedido: React.FC<{ perfil: Perfil; organizacion: Organizacion | nul
 
   async function descartar() {
     if (!supabase || !idRef.current) return navegar('/portal/documentos/equipo');
-    if (!window.confirm('¿Descartar este borrador? Se borran las respuestas.')) return;
+    if (!(await confirmar({ titulo: '¿Descartar este borrador?', detalle: 'Se borran las respuestas que cargaste.', accion: 'Descartar' }))) return;
     await enCurso.current;
     const { error: e } = await supabase.from('pedidos_contrato').delete().eq('id', idRef.current);
     if (e) return setError(`No se pudo borrar. ${e.message}`);
@@ -1054,7 +1055,7 @@ export const PedidosEquipo: React.FC<{ orgId: string | null; vistaPrevia: boolea
 
   async function borrarEsquema(esquema: EsquemaContrato) {
     if (!supabase) return;
-    if (!window.confirm('¿Borrar el esquema? El próximo contrato arranca con las preguntas completas.')) return;
+    if (!(await confirmar({ titulo: '¿Borrar el esquema?', detalle: 'El próximo contrato arranca con las preguntas completas.', accion: 'Borrar' }))) return;
     const { error: e } = await supabase.from('esquemas_contrato').delete().eq('id', esquema.id);
     if (!e) setEsquemas((xs) => xs.filter((x) => x.id !== esquema.id));
   }

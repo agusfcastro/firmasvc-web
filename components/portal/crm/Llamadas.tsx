@@ -11,6 +11,7 @@ import { AnalisisLlamada } from './AnalisisLlamada';
 import { CargarTranscripcion } from './CargarTranscripcion';
 import { etiquetaAnalisis, type AnalisisFila } from './analisis';
 import { Selector } from '../campos';
+import { confirmar } from '../confirmar';
 
 /**
  * Llamadas de Fathom (migraciones 0049 y 0050).
@@ -262,7 +263,7 @@ export const Llamadas: React.FC<{ orgId: string; orgNombre: string; puedeGestion
 
   async function generarUrl(integrante: IntegranteEquipo) {
     if (!supabase) return;
-    if (porIntegrante.has(integrante.id) && !window.confirm(`La URL actual de ${integrante.nombre} va a dejar de andar. Hay que cargar la nueva en Fathom y pegar el secreto otra vez. ¿Seguimos?`)) return;
+    if (porIntegrante.has(integrante.id) && !(await confirmar({ titulo: `¿Generamos una URL nueva para ${integrante.nombre}?`, detalle: 'La URL actual va a dejar de andar. Hay que cargar la nueva en Fathom y pegar el secreto otra vez.', accion: 'Generar URL nueva' }))) return;
     setOcupado(true);
     setError(null);
     setOk(null);
@@ -276,7 +277,7 @@ export const Llamadas: React.FC<{ orgId: string; orgNombre: string; puedeGestion
 
   async function generarEnlace(integrante: IntegranteEquipo) {
     if (!supabase) return;
-    if (porIntegrante.get(integrante.id)?.estado === 'activa' && !window.confirm(`${integrante.nombre} ya está conectado. El enlace nuevo reemplaza su conexión actual. ¿Seguimos?`)) return;
+    if (porIntegrante.get(integrante.id)?.estado === 'activa' && !(await confirmar({ titulo: `¿Reemplazamos la conexión de ${integrante.nombre}?`, detalle: 'Ya está conectado. El enlace nuevo reemplaza su conexión actual.', accion: 'Generar enlace nuevo' }))) return;
     setOcupado(true);
     setError(null);
     setOk(null);
@@ -345,8 +346,8 @@ export const Llamadas: React.FC<{ orgId: string; orgNombre: string; puedeGestion
             type="button"
             disabled={ocupado}
             className="underline underline-offset-4 hover:text-peligro"
-            onClick={() => {
-              if (window.confirm(`¿Desconectar Fathom de ${m.nombre}? Las llamadas que ya llegaron quedan.`)) {
+            onClick={async () => {
+              if ((await confirmar({ titulo: `¿Desconectar Fathom de ${m.nombre}?`, detalle: 'Las llamadas que ya llegaron quedan.', accion: 'Desconectar' }))) {
                 void correr(() => supabase!.rpc('integracion_quitar', { p_integracion: i.id }), 'Desconectado.');
               }
             }}

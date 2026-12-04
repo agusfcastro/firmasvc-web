@@ -11,6 +11,7 @@ import { PAISES, ROLES_CLIENTE, ROTULO_ROL, type Organizacion, type RolCliente }
 import { TIPOS_LOGO, borrarArchivoLogo, fijarLogo, subirLogo } from '../logos';
 import { INCLUYE_PLAN, ROTULO_PLAN, type Plan } from '../planes';
 import { MONEDAS_CRM } from '../crm/tipos';
+import { confirmar } from '../confirmar';
 
 import { mensajeAmable } from '../errores';
 type Borrador = Pick<Organizacion, 'nombre' | 'razon_social' | 'pais' | 'activa' | 'notas'> & {
@@ -139,7 +140,7 @@ export const Clientes: React.FC = () => {
 
   /** Crea la empresa demo si falta y la deja con datos ficticios nuevos. */
   async function reiniciarDemo(existe: boolean) {
-    if (existe && !window.confirm('¿Reiniciar la empresa demo? Se borran sus clientes, casos, asuntos y envíos a firma, y se cargan los datos ficticios de nuevo. Los usuarios quedan.')) return;
+    if (existe && !(await confirmar({ titulo: '¿Reiniciar la empresa demo?', detalle: 'Se borran sus clientes, casos, asuntos y envíos a firma, y se cargan los datos ficticios de nuevo. Los usuarios quedan.', accion: 'Reiniciar' }))) return;
     setReiniciando(true);
     setError(null);
     setOk(null);

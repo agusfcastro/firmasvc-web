@@ -43,6 +43,7 @@ import {
   type PlanServicio,
   vigenciaVencida,
 } from '../abonos';
+import { confirmar } from '../confirmar';
 
 /**
  * Abonos mensuales con tarjeta, cobrados con dLocal Go. FIRMA arma cada
@@ -206,7 +207,7 @@ const Detalle: React.FC<{
   }
 
   async function borrarPago(p: PagoAbono) {
-    if (!window.confirm(`¿Borrar el pago manual del ${fechaCorta(p.fecha)} por ${montoPagado(p, abono)}?`)) return;
+    if (!(await confirmar({ titulo: `¿Borrar el pago manual del ${fechaCorta(p.fecha)}?`, detalle: `Por ${montoPagado(p, abono)}.`, accion: 'Borrar el pago' }))) return;
     setOcupado(`borrar-${p.id}`);
     const r = await llamarPagos('gestionar', { abono_id: abono.id, accion: 'borrar_pago_manual', pago_id: p.id });
     setOcupado('');
@@ -238,7 +239,7 @@ const Detalle: React.FC<{
   async function borrarDeBaja() {
     const n = pagos.length;
     const detalle = n ? ` y ${n === 1 ? 'su pago' : `sus ${n} pagos`} del historial` : '';
-    if (!window.confirm(`¿Borrar ${abono.concepto}${detalle}? Es para abonos de prueba y no se puede deshacer.`)) return;
+    if (!(await confirmar({ titulo: `¿Borrar ${abono.concepto}${detalle}?`, detalle: 'Es para abonos de prueba y no se puede deshacer.', accion: 'Borrar el abono' }))) return;
     setOcupado('borrar');
     const r = await llamarPagos('gestionar', { abono_id: abono.id, accion: 'borrar' });
     setOcupado('');
@@ -247,7 +248,7 @@ const Detalle: React.FC<{
   }
 
   async function borrar() {
-    if (!supabase || !window.confirm(`¿Borrar el borrador ${abono.concepto}? No se puede deshacer.`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Borrar el borrador ${abono.concepto}?`, detalle: 'No se puede deshacer.', accion: 'Borrar el borrador' }))) return;
     setOcupado('borrar');
     const { error } = await supabase.from('abonos').delete().eq('id', abono.id);
     setOcupado('');
