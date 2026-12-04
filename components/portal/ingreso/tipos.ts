@@ -21,12 +21,17 @@ export interface Respuestas {
   empresa?: {
     nombre_comercial?: string;
     rubro?: string;
+    /** Tipo de negocio (TIPOS_NEGOCIO). Las fichas del primer día pueden traer que_vende. */
+    tipo_negocio?: string;
+    tipo_negocio_otro?: string;
     que_vende?: string;
     que_vende_otro?: string;
+    /** Sin sociedad o con la sociedad en trámite: el país donde vive el titular (código ISO). */
     pais?: string;
     monedas?: string[];
   };
-  sociedad?: { tipo?: string; razon_social?: string; numero_fiscal?: string };
+  /** pais: dónde está constituida (código ISO). */
+  sociedad?: { tipo?: string; razon_social?: string; numero_fiscal?: string; pais?: string };
   preocupacion?: string;
   equipo?: PersonaEquipo[];
   enlaces?: { url: string; nota?: string }[];
@@ -83,20 +88,49 @@ export const tituloArea = (a: Area): string => AREAS.find((x) => x.clave === a)?
 /** Las áreas que se ordenan: sin Sociedad si ya la tiene. */
 export const areasParaOrdenar = (tiene: TieneSociedad | null): Area[] => AREAS.map((a) => a.clave).filter((a) => tiene !== 'si' || a !== 'sociedad');
 
-export const QUE_VENDE: { valor: string; texto: string }[] = [
-  { valor: 'programa', texto: 'Programa o curso' },
-  { valor: 'mentoria', texto: 'Mentoría o consultoría' },
+export const TIPOS_NEGOCIO: { valor: string; texto: string }[] = [
+  { valor: 'infoproducto', texto: 'Infoproducto' },
+  { valor: 'agencia', texto: 'Agencia' },
+  { valor: 'consultoria', texto: 'Consultoría' },
+  { valor: 'hibrido', texto: 'Híbrido' },
+  { valor: 'growth', texto: 'Growth' },
   { valor: 'saas', texto: 'Software (SaaS)' },
-  { valor: 'agencia', texto: 'Agencia o servicios' },
-  { valor: 'otro', texto: 'Otra cosa' },
+  { valor: 'otro', texto: 'Otro' },
 ];
 
-export const PAISES_FICHA: { valor: string; texto: string }[] = [
-  { valor: 'AR', texto: 'Argentina' },
-  { valor: 'US', texto: 'Estados Unidos' },
-  { valor: 'PE', texto: 'Perú' },
-  { valor: 'otro', texto: 'Otro país' },
-];
+/** Lo que vendía con la pregunta del primer día, para leer esas fichas. */
+const QUE_VENDE_VIEJO: Record<string, string> = { programa: 'Programa o curso', mentoria: 'Mentoría o consultoría', saas: 'Software (SaaS)', agencia: 'Agencia o servicios' };
+
+export function textoTipoNegocio(e: Respuestas['empresa']): string {
+  if (!e) return '';
+  if (e.tipo_negocio) return e.tipo_negocio === 'otro' ? `Otro: ${e.tipo_negocio_otro ?? ''}`.trim() : (TIPOS_NEGOCIO.find((t) => t.valor === e.tipo_negocio)?.texto ?? e.tipo_negocio);
+  if (e.que_vende) return e.que_vende === 'otro' ? (e.que_vende_otro ?? '') : (QUE_VENDE_VIEJO[e.que_vende] ?? e.que_vende);
+  return '';
+}
+
+/** Códigos ISO 3166-1 alfa-2 de todos los países. El nombre lo pone el navegador, en español. */
+const CODIGOS_PAISES =
+  'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' ');
+
+/** Los países de los clientes de FIRMA, arriba de la lista. */
+export const PAISES_PRIMEROS = ['AR', 'US', 'PE'];
+
+let nombres: Intl.DisplayNames | null = null;
+export function nombrePais(codigo: string | undefined): string {
+  if (!codigo) return '';
+  // Las fichas del primer día pueden traer «otro».
+  if (codigo === 'otro') return 'Otro país';
+  try {
+    nombres ??= new Intl.DisplayNames(['es'], { type: 'region' });
+    return nombres.of(codigo) ?? codigo;
+  } catch {
+    return codigo;
+  }
+}
+
+/** Todos los países, ordenados por nombre en español. */
+export const listaPaises = (): { valor: string; texto: string }[] =>
+  CODIGOS_PAISES.map((c) => ({ valor: c, texto: nombrePais(c) })).sort((a, b) => a.texto.localeCompare(b.texto, 'es'));
 
 export const MONEDAS_FICHA = ['USD', 'ARS', 'PEN', 'EUR', 'Cripto'];
 

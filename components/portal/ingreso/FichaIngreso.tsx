@@ -1,18 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Download, FileText, Plus, RotateCcw, Send, Trash2, Upload } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { navegar } from '../navegacion';
 import { Aviso, Bloque, Campo, Encabezado, Marco, claseAreaTexto, claseInput } from '../ui';
 import { Selector } from '../campos';
+import { ComboBox, Header, Input, ListBox } from '@heroui/react';
 import type { Organizacion, Perfil } from '../tipos';
 import {
   ACEPTA_ARCHIVOS,
   AREAS,
   CONTRATACION,
   MONEDAS_FICHA,
-  PAISES_FICHA,
-  QUE_VENDE,
+  PAISES_PRIMEROS,
+  TIPOS_NEGOCIO,
+  listaPaises,
+  nombrePais,
   ROLES_EQUIPO,
   SECCIONES,
   TIPOS_ARCHIVO,
@@ -340,13 +343,9 @@ const SeccionEmpresa: React.FC<{
         </Campo>
       </div>
       <div className="flex flex-col gap-2">
-        <span className="label">¿Qué vendés?</span>
-        <Eleccion etiqueta="Qué vendés" valor={e.que_vende} opciones={QUE_VENDE} alCambiar={(v) => setE({ que_vende: v })} />
-        {e.que_vende === 'otro' && <input className={claseInput} placeholder="Contanos qué vendés" aria-label="Qué vendés" value={e.que_vende_otro ?? ''} onChange={(x) => setE({ que_vende_otro: x.target.value })} />}
-      </div>
-      <div className="flex flex-col gap-2">
-        <span className="label">¿Desde qué país operás?</span>
-        <Eleccion etiqueta="País" valor={e.pais} opciones={PAISES_FICHA} alCambiar={(v) => setE({ pais: v })} />
+        <span className="label">¿Qué tipo de negocio tenés?</span>
+        <Eleccion etiqueta="Tipo de negocio" valor={e.tipo_negocio} opciones={TIPOS_NEGOCIO} alCambiar={(v) => setE({ tipo_negocio: v })} />
+        {e.tipo_negocio === 'otro' && <input className={claseInput} placeholder="Contanos qué tipo de negocio es" aria-label="Tipo de negocio" value={e.tipo_negocio_otro ?? ''} onChange={(x) => setE({ tipo_negocio_otro: x.target.value })} />}
       </div>
       <fieldset className="flex flex-col gap-2">
         <legend className="label mb-2">¿En qué monedas cobrás?</legend>
@@ -395,10 +394,75 @@ const SeccionEmpresa: React.FC<{
               <input className={claseInput} value={s.numero_fiscal ?? ''} onChange={(x) => setS({ numero_fiscal: x.target.value })} />
             </Campo>
           </div>
+          <Campo etiqueta="¿En qué país está constituida?">
+            <SelectorPais valor={s.pais} alCambiar={(v) => setS({ pais: v })} etiqueta="País donde está constituida" />
+          </Campo>
           <Subida orgId={orgId} tipo="sociedad" titulo="Papeles de la sociedad" ayuda={`Subí ${papelesDe(s.tipo).replace(/^./, (c) => c.toLowerCase())} Si no los tenés a mano, seguí y los subís después. PDF, Word o fotos, de hasta 20 MB.`} archivos={archivos} setArchivos={setArchivos} />
         </div>
       )}
+
+      {(tiene === 'no' || tiene === 'tramite') && (
+        <div className="rounded-[14px] bg-marfil/60 p-4">
+          <Campo etiqueta="¿En qué país vivís?" ayuda="Sin sociedad, lo que firmás queda a tu nombre, así que nos importa dónde vivís.">
+            <SelectorPais valor={e.pais} alCambiar={(v) => setE({ pais: v })} etiqueta="País donde vivís" />
+          </Campo>
+        </div>
+      )}
     </>
+  );
+};
+
+const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const filtroPais = (texto: string, busqueda: string) => sinTildes(texto).includes(sinTildes(busqueda));
+
+/** Todos los países, con los de los clientes de FIRMA arriba. Se escribe para buscar, sin importar tildes. */
+const itemPais = (c: string, texto: string) => (
+  <ListBox.Item key={c} id={c} textValue={texto}>
+    {texto}
+    <ListBox.ItemIndicator />
+  </ListBox.Item>
+);
+
+/**
+ * En desarrollo, React 19.2 mide cada render comparando props y choca con la colección de RAC de
+ * esta lista larga («childNodes is not supported»): el país no se elige en `npm run dev` ni en la
+ * maqueta. En el build de producción esa medición no existe y funciona; se prueba con vite build.
+ */
+const SelectorPais: React.FC<{ valor: string | undefined; alCambiar: (v: string) => void; etiqueta: string }> = ({ valor, alCambiar, etiqueta }) => {
+  // La lista es siempre la misma: armada una sola vez, React no la vuelve a recorrer en cada cambio.
+  // RAC no admite una clave repetida: los de arriba no vuelven a aparecer en el resto.
+  const lista = useMemo(
+    () => (
+      <ListBox>
+        <ListBox.Section>
+          <Header>Más elegidos</Header>
+          {PAISES_PRIMEROS.map((c) => itemPais(c, nombrePais(c)))}
+        </ListBox.Section>
+        <ListBox.Section>
+          <Header>Resto del mundo</Header>
+          {listaPaises()
+            .filter((p) => !PAISES_PRIMEROS.includes(p.valor))
+            .map((p) => itemPais(p.valor, p.texto))}
+        </ListBox.Section>
+      </ListBox>
+    ),
+    [],
+  );
+  return (
+    <ComboBox
+      aria-label={etiqueta}
+      selectedKey={valor || null}
+      onSelectionChange={(k) => alCambiar(k == null ? '' : String(k))}
+      defaultFilter={filtroPais}
+      menuTrigger="focus"
+      fullWidth
+    >
+      <ComboBox.InputGroup>
+        <Input placeholder="Escribí o elegí el país" />
+        <ComboBox.Trigger />
+      </ComboBox.InputGroup>
+      <ComboBox.Popover>{lista}</ComboBox.Popover>
+    </ComboBox>
   );
 };
 

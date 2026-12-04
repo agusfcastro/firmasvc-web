@@ -435,8 +435,8 @@ const fichaNorte: Fila = {
   revisada_en: null,
   actualizado_en: iso(hoy - 5 * 3600_000),
   respuestas: {
-    empresa: { nombre_comercial: 'Estudio Norte', rubro: 'Marketing para médicos', que_vende: 'mentoria', pais: 'US', monedas: ['USD'] },
-    sociedad: { tipo: 'LLC', razon_social: 'Estudio Norte LLC', numero_fiscal: '88-1234567' },
+    empresa: { nombre_comercial: 'Estudio Norte', rubro: 'Marketing para médicos', tipo_negocio: 'consultoria', monedas: ['USD'] },
+    sociedad: { tipo: 'LLC', razon_social: 'Estudio Norte LLC', numero_fiscal: '88-1234567', pais: 'US' },
     preocupacion: 'Un closer se fue la semana pasada y se llevó dos clientes. No tenía contrato firmado.',
     equipo: [
       { nombre: 'Sofía Herrera', email: 'sofia@estudionorte.test', rol: 'csm', contratacion: 'monotributo' },

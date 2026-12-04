@@ -6,7 +6,7 @@ import { Aviso, Bloque, Campo, Etiqueta, claseAreaTexto } from '../ui';
 import { fechaCorta } from '../tipos';
 import { ESTADO_INVITACION, ListaArchivos } from '../ingreso/FichaIngreso';
 import { revisarFicha } from '../ingreso/ingresoDatos';
-import { CONTRATACION, PAISES_FICHA, QUE_VENDE, ROLES_EQUIPO, papelesDe, pideFicha, tituloArea, type ArchivoFicha, type Ficha } from '../ingreso/tipos';
+import { CONTRATACION, ROLES_EQUIPO, nombrePais, textoTipoNegocio, papelesDe, pideFicha, tituloArea, type ArchivoFicha, type Ficha } from '../ingreso/tipos';
 
 /**
  * Administración › Fichas de ingreso (migración 0084). Cada empresa con el estado de su ficha
@@ -179,8 +179,7 @@ const Detalle: React.FC<{ org: Org; ficha: Ficha | undefined; volver: () => void
           <Bloque titulo="Empresa y sociedad">
             <Dato titulo="Nombre">{e.nombre_comercial}</Dato>
             <Dato titulo="Rubro">{e.rubro}</Dato>
-            <Dato titulo="Qué vende">{e.que_vende === 'otro' ? e.que_vende_otro : texto(QUE_VENDE, e.que_vende)}</Dato>
-            <Dato titulo="País">{texto(PAISES_FICHA, e.pais)}</Dato>
+            <Dato titulo="Tipo de negocio">{textoTipoNegocio(e)}</Dato>
             <Dato titulo="Monedas">{(e.monedas ?? []).join(', ')}</Dato>
             <Dato titulo="¿Tiene sociedad?">{ficha.tiene_sociedad === 'si' ? 'Sí' : ficha.tiene_sociedad === 'tramite' ? 'En trámite' : ficha.tiene_sociedad === 'no' ? 'No' : ''}</Dato>
             {ficha.tiene_sociedad === 'si' && (
@@ -188,9 +187,11 @@ const Detalle: React.FC<{ org: Org; ficha: Ficha | undefined; volver: () => void
                 <Dato titulo="Tipo">{s.tipo}</Dato>
                 <Dato titulo="Razón social">{s.razon_social}</Dato>
                 <Dato titulo="EIN, CUIT o RUC">{s.numero_fiscal}</Dato>
+                <Dato titulo="Constituida en">{nombrePais(s.pais)}</Dato>
                 <Dato titulo="Papeles esperados">{papelesDe(s.tipo)}</Dato>
               </>
             )}
+            {ficha.tiene_sociedad !== 'si' && <Dato titulo="País donde vive">{nombrePais(e.pais)}</Dato>}
           </Bloque>
 
           <Bloque titulo="Prioridades">
