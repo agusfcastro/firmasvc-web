@@ -76,6 +76,15 @@ prueba('el analizador no puede inventar códigos', () => {
   assert.equal(ch.find((x) => x.nombre === 'los códigos son del libro').ok, false);
 });
 
+prueba('el analizador de chats no puede inventar códigos y tiene que escribir la lectura', () => {
+  const bien = chequeosFijos('chat_analisis', { lectura: 'Resolvió lo que pidió.', lectura_legal: '', pautas: [], codigos: [{ codigo: 'AF1', intensidad: 1 }] }, { codigos: ['AF1'], sin_codigos: ['PR1'] });
+  assert.ok(bien.every((x) => x.ok));
+  const mal = chequeosFijos('chat_analisis', { lectura: '', codigos: [{ codigo: 'A1', intensidad: 1 }] }, {});
+  assert.equal(mal.find((x) => x.nombre === 'los códigos son del libro').ok, false);
+  assert.equal(mal.find((x) => x.nombre === 'escribe la lectura').ok, false);
+  assert.ok(AGENTES.chat_analisis);
+});
+
 prueba('baja más de dos puntos contra la versión anterior y no pasa', () => {
   assert.equal(veredicto({ nuevo: 80, anterior: 83 }).ok, false);
   assert.equal(veredicto({ nuevo: 81, anterior: 83 }).ok, true);

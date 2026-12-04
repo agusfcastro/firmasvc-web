@@ -121,19 +121,19 @@ const ESQUEMA_ANALISIS = objeto({
   linea_base: objeto({ resultado_y_fecha_declarados: texto, garantia_mencionada: texto, cuotas_mencionadas: texto }),
 });
 
-interface Uso {
+export interface Uso {
   entrada: number;
   salida: number;
 }
 
-function cliente(): Anthropic {
+export function cliente(): Anthropic {
   const clave = process.env.ANTHROPIC_API_KEY;
   if (!clave) throw new Error('Falta ANTHROPIC_API_KEY en el servidor.');
   return new Anthropic({ apiKey: clave });
 }
 
 /** Una vuelta con salida estructurada. El sistema va con caché: es el mismo en cada llamada. */
-async function pedirJson<T>(
+export async function pedirJson<T>(
   api: Anthropic,
   p: { modelo: string; sistema: string; usuario: string; esquema: Record<string, unknown>; maxTokens: number; esfuerzo?: 'low' | 'medium' | 'high' },
 ): Promise<{ datos: T; uso: Uso; modelo: string }> {
@@ -145,7 +145,7 @@ async function pedirJson<T>(
     output_config: { ...(p.esfuerzo ? { effort: p.esfuerzo } : {}), format: { type: 'json_schema', schema: p.esquema } },
   });
   const final = await stream.finalMessage();
-  if (final.stop_reason === 'refusal') throw new Error('El modelo no analizó la llamada.');
+  if (final.stop_reason === 'refusal') throw new Error('El modelo no hizo el análisis.');
   if (final.stop_reason === 'max_tokens') throw new Error('La respuesta del modelo se cortó antes de terminar.');
   const crudo = final.content
     .flatMap((b) => (b.type === 'text' ? [b.text] : []))

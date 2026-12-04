@@ -132,13 +132,44 @@ async function analisis(_api, entrada) {
   };
 }
 
-export const AGENTES = { tina, analisis_clasificacion: analisis, analisis_venta: analisis };
+async function chats(_api, entrada) {
+  const { analizarChat } = await cargar('api/_lib/analisis/chat.ts');
+  const r = await analizarChat({
+    analisis_id: 'evaluador',
+    version: entrada.version ?? 'chat-1.0',
+    organizacion_id: 'evaluador',
+    ocurrida_en: entrada.ocurrida_en ?? '2026-12-01T13:00:00Z',
+    contenido: entrada.contenido ?? {},
+    equipo: entrada.equipo ?? [],
+    cliente: null,
+    empresa: null,
+  });
+  const d = r.detalle ?? {};
+  return {
+    codigos: r.codigos,
+    modelo: r.modelo,
+    lectura: d.lectura ?? '',
+    lectura_legal: d.lectura_legal ?? '',
+    pautas: d.pautas ?? [],
+    pautas_legales: d.pautas_legales ?? [],
+    hallazgos: (d.hallazgos ?? []).map(({ codigo, intensidad, cita, justificacion }) => ({ codigo, intensidad, cita, justificacion })),
+    descartes: d.descartes ?? [],
+  };
+}
+
+export const AGENTES = { tina, analisis_clasificacion: analisis, analisis_venta: analisis, chat_analisis: chats };
 
 export async function versiones() {
   if (!existsSync(path.join(RAIZ, 'api/_lib/ia/versiones.ts'))) return null;
   const v = await cargar('api/_lib/ia/versiones.ts');
   const analizador = v.versionAnalizador('venta-1.1');
-  return { tina: v.versionTina(), analisis_clasificacion: analizador, analisis_venta: analizador };
+  // Una versión anterior del repo puede no tener todavía el analizador de chats.
+  return {
+    tina: v.versionTina(),
+    analisis_clasificacion: analizador,
+    analisis_venta: analizador,
+    ...(v.versionAnalizadorChat ? { chat_analisis: v.versionAnalizadorChat('chat-1.0') } : {}),
+  };
 }
 
 async function casos(pedido) {

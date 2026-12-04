@@ -273,7 +273,7 @@
     },
     "api/cola/procesar.ts": {
       "maxDuration": 300,
-      "includeFiles": "docs/ANALIZADOR_VENTA.md"
+      "includeFiles": "docs/ANALIZADOR_*.md"
     },
     "api/webhooks/fathom.ts": {
       "maxDuration": 60

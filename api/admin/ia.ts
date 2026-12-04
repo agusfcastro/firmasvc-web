@@ -10,12 +10,15 @@
  *                             respuesta y lo que devolvieron sus herramientas
  *     analisis_*              la llamada con roles en lugar de nombres
  *                             (ia_contenido_analisis, migración 0075)
+ *     chat_analisis           el chat de WhatsApp con los nombres
+ *                             reemplazados (ia_contenido_chat, 0083)
  *   La lectura queda en la bitácora de la empresa.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { FALTA_SEGUNDO_FACTOR, nivelDe } from '../_lib/nivel.js';
 import { anonimizador, anonimizarJson, type NombreConocido } from '../_lib/ia/anonimizar.js';
 import { armarTranscripcion, type ContenidoLlamada } from '../_lib/analisis/transcripcion.js';
+import { chatParaCaso, type ContenidoChat } from '../_lib/analisis/chat.js';
 
 /** Mensajes de la conversación que entran al caso, contando la respuesta. */
 const HISTORIAL = 12;
@@ -146,6 +149,37 @@ async function desdeAnalisis(sb: SupabaseClient, c: Corrida, anon: (s: string) =
   };
 }
 
+async function desdeChat(sb: SupabaseClient, c: Corrida, anon: (s: string) => string): Promise<Preparado> {
+  const [{ data, error: e }, { data: a }] = await Promise.all([
+    sb.rpc('ia_contenido_chat', { p_analisis: c.referencia_id }),
+    sb.from('chat_analisis').select('codigos').eq('id', c.referencia_id).maybeSingle(),
+  ]);
+  if (e) throw new Error(e.message);
+  const d = data as {
+    sin_contenido?: boolean;
+    version?: string;
+    ocurrida_en?: string;
+    contenido?: ContenidoChat;
+    equipo?: { id: string; nombre: string | null }[];
+    cliente?: string | null;
+    empresa?: string | null;
+  } | null;
+  if (!d) throw new Error('El análisis ya no existe.');
+  if (d.sin_contenido) throw new Error('El chat ya no tiene los mensajes guardados.');
+  // El mismo chat que vio el modelo, sin nombres, mails ni teléfonos.
+  const caso = chatParaCaso(d.contenido ?? {}, d.equipo ?? [], { cliente: d.cliente, empresa: d.empresa });
+  return {
+    entrada: {
+      version: d.version ?? 'chat-1.0',
+      ocurrida_en: d.ocurrida_en,
+      contenido: { ...caso.contenido, mensajes: (caso.contenido.mensajes ?? []).map((m) => ({ ...m, texto: anon(m.texto ?? '') })) },
+      equipo: [],
+    },
+    salida: { codigos: (a?.codigos as unknown) ?? [] },
+    ...(caso.recortado ? { aviso: 'El chat es muy largo y el modelo vio solo los mensajes más recientes.' } : {}),
+  };
+}
+
 export async function POST(request: Request): Promise<Response> {
   const sb = clienteServicio();
   if (!sb) return error('El servidor no tiene configuradas las variables de Supabase.', 500);
@@ -184,7 +218,9 @@ export async function POST(request: Request): Promise<Response> {
         ? await desdeTina(sb, corrida, anon)
         : corrida.agente.startsWith('analisis_')
           ? await desdeAnalisis(sb, corrida, anon)
-          : null;
+          : corrida.agente === 'chat_analisis'
+            ? await desdeChat(sb, corrida, anon)
+            : null;
     if (!preparado) return error('Todavía no sé armar casos de este agente.');
     if (corrida.organizacion_id) {
       await sb.from('registro_accesos').insert({

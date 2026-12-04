@@ -31,7 +31,7 @@ interface Corrida {
   version_prompt: string;
   modelo: string;
   organizacion_id: string | null;
-  referencia_tabla: 'tina_conversaciones' | 'interaccion_analisis' | 'asunto_archivos' | null;
+  referencia_tabla: 'tina_conversaciones' | 'interaccion_analisis' | 'asunto_archivos' | 'chat_analisis' | null;
   referencia_id: string | null;
   tokens_entrada: number;
   tokens_salida: number;
@@ -299,6 +299,8 @@ function enlaceOriginal(c: Corrida): { a: string; texto: string } | null {
   if (!c.referencia_id) return null;
   if (c.referencia_tabla === 'interaccion_analisis' && c.organizacion_id)
     return { a: `/portal/crm/llamadas?org=${c.organizacion_id}&analisis=${c.referencia_id}`, texto: 'Abrir el análisis' };
+  if (c.referencia_tabla === 'chat_analisis' && c.organizacion_id)
+    return { a: `/portal/equipo/atencion?empresa=${c.organizacion_id}&analisis=${c.referencia_id}`, texto: 'Abrir el análisis del chat' };
   return null;
 }
 
@@ -477,6 +479,7 @@ const NuevoCaso: React.FC<{ corrida: Corrida; preparado: Preparado; alVolver: (m
   const [ocupado, setOcupado] = useState(false);
   const esTina = corrida.agente === 'tina';
   const esAnalisis = corrida.agente.startsWith('analisis_');
+  const esChat = corrida.agente === 'chat_analisis';
   const campo = (k: keyof FormularioEsperado) => ({ value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value }) });
 
   async function guardar() {
@@ -564,6 +567,16 @@ const NuevoCaso: React.FC<{ corrida: Corrida; preparado: Preparado; alVolver: (m
           </Campo>
           <Campo etiqueta="Códigos que no">
             <input className={claseInput} placeholder="C1" {...campo('sin_codigos')} />
+          </Campo>
+        </div>
+      )}
+      {esChat && (
+        <div className="grid gap-5 tab:grid-cols-2">
+          <Campo etiqueta="Códigos que tienen que salir">
+            <input className={claseInput} placeholder="AT2, CO1" {...campo('codigos')} />
+          </Campo>
+          <Campo etiqueta="Códigos que no">
+            <input className={claseInput} placeholder="PR1" {...campo('sin_codigos')} />
           </Campo>
         </div>
       )}

@@ -6,18 +6,19 @@
  *   camino            Tina: accionable, recurso o derivacion
  *   herramientas      Tina: las que tiene que usar
  *   sin_herramientas  Tina: las que no puede usar
- *   etapa             Analizador: la etapa de la llamada
- *   codigos           Analizador: los que tienen que salir
- *   sin_codigos       Analizador: los que no pueden salir
+ *   etapa             Analizador de llamadas: la etapa de la llamada
+ *   codigos           Analizadores: los que tienen que salir
+ *   sin_codigos       Analizadores: los que no pueden salir
  *   incluye, excluye  Lo que la respuesta tiene que decir y lo que no
  *   rubrica           [{ criterio, peso }], la puntúa Claude como juez
  */
-export type AgenteIa = 'tina' | 'analisis_clasificacion' | 'analisis_venta' | 'borradores_comentarios';
+export type AgenteIa = 'tina' | 'analisis_clasificacion' | 'analisis_venta' | 'chat_analisis' | 'borradores_comentarios';
 
 export const AGENTES: Record<AgenteIa, string> = {
   tina: 'Tina',
   analisis_clasificacion: 'Clasificación de llamadas',
   analisis_venta: 'Análisis de venta',
+  chat_analisis: 'Análisis de chats',
   borradores_comentarios: 'Borradores de comentarios',
 };
 
@@ -110,6 +111,10 @@ export function problemaDeEntrada(agente: string, entrada: unknown): string | nu
   if (agente.startsWith('analisis_')) {
     const c = e.contenido as { transcripcion?: unknown } | undefined;
     if (!c || !Array.isArray(c.transcripcion) || !c.transcripcion.length) return 'El analizador necesita contenido.transcripcion.';
+  }
+  if (agente === 'chat_analisis') {
+    const c = e.contenido as { mensajes?: unknown } | undefined;
+    if (!c || !Array.isArray(c.mensajes) || !c.mensajes.length) return 'El analizador de chats necesita contenido.mensajes.';
   }
   if (agente === 'borradores_comentarios' && (!Array.isArray(e.hilos) || !e.hilos.length)) return 'Los borradores necesitan al menos un hilo.';
   if (/[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/i.test(JSON.stringify(e))) return 'Quedó un mail en la entrada. Reemplazalo por [mail].';

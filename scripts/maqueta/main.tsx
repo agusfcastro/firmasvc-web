@@ -50,8 +50,10 @@ if (rutaCrm?.startsWith('/portal/crm')) {
   ruta = rutaCrm;
   contenido = <CrmApp perfil={titular} organizacion={org} ruta={ruta} />;
 } else if (rutaCrm?.startsWith('/portal/equipo')) {
+  // Con ?como=firma, Equipo como lo ve FIRMA (por ejemplo, el análisis de los chats en revisión).
   ruta = rutaCrm;
-  contenido = <EquipoApp perfil={titular} organizacion={org} ruta={ruta} />;
+  const comoFirma = q.get('como') === 'firma';
+  contenido = <EquipoApp perfil={comoFirma ? firma : titular} organizacion={comoFirma ? null : org} ruta={ruta} />;
 } else if (pantalla === 'documentos') {
   ruta = seccion ? `/portal/documentos/${seccion}` : '/portal/documentos';
   contenido = <Documentos perfil={firma} organizacion={null} ruta={ruta} />;

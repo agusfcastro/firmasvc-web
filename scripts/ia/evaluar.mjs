@@ -53,6 +53,7 @@ const ARCHIVOS = {
   tina: ['docs/TINA_SYSTEM_PROMPT.md', 'api/_lib/tina/prompt.ts', 'api/_lib/tina/herramientas.ts'],
   analisis_clasificacion: ['docs/ANALIZADOR_VENTA.md', 'api/_lib/analisis/'],
   analisis_venta: ['docs/ANALIZADOR_VENTA.md', 'api/_lib/analisis/'],
+  chat_analisis: ['docs/ANALIZADOR_CHATS.md', 'api/_lib/analisis/'],
 };
 
 function opciones(argv) {
