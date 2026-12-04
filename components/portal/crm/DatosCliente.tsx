@@ -25,20 +25,24 @@ const TIPOS = [
   ['empresa', 'Empresa', 'Contrata una sociedad, de cualquier país. Firma su representante.'],
 ] as const;
 
-/** Lo que se guarda en crm_clientes. Si es una persona, los datos de empresa quedan vacíos. */
+/**
+ * Lo que se guarda en crm_clientes. Si es una persona, los datos de empresa quedan vacíos.
+ * DNI, teléfono y domicilio se guardan cifrados: vacío ('') los borra y null los dejaría como estaban.
+ */
 export function filaIdentidad(d: Identidad) {
   const empresa = d.tipo === 'empresa';
   const limpio = (s: string) => s.trim() || null;
+  const protegido = (s: string) => s.trim();
   return {
     tipo: d.tipo,
     nombre: d.nombre.trim(),
     id_fiscal: empresa ? limpio(d.id_fiscal) : null,
     representante: empresa ? limpio(d.representante) : null,
     cargo: empresa ? limpio(d.cargo) : null,
-    dni: limpio(d.dni),
+    dni: protegido(d.dni),
     email: d.email.trim().toLowerCase() || null,
-    telefono: limpio(d.telefono),
-    domicilio: limpio(d.domicilio),
+    telefono: protegido(d.telefono),
+    domicilio: protegido(d.domicilio),
   };
 }
 
@@ -66,9 +70,9 @@ export const DatosCliente: React.FC<{ d: Identidad; alCambiar: (k: keyof Identid
         {TIPOS.map(([clave, rotulo, ayuda]) => (
           <label
             key={clave}
-            className={`flex items-start gap-3 p-4 border cursor-pointer ${d.tipo === clave ? 'border-tinta bg-white' : 'border-[rgba(27,31,27,0.18)] hover:border-tinta'}`}
+            className={`flex items-start gap-3 p-4 border rounded-[14px] cursor-pointer transition-colors duration-150 ${d.tipo === clave ? 'border-tinta bg-white' : 'border-borde-suave bg-white/60 hover:border-tinta'}`}
           >
-            <input type="radio" name={nombreGrupo} checked={d.tipo === clave} onChange={() => alCambiar('tipo', clave)} className="mt-1 w-4 h-4 accent-[#173A2F] shrink-0" />
+            <input type="radio" name={nombreGrupo} checked={d.tipo === clave} onChange={() => alCambiar('tipo', clave)} className="mt-0.5" />
             <span className="flex flex-col gap-0.5">
               <span className="text-sm font-medium">{rotulo}</span>
               <span className="text-xs text-piedra leading-[1.5]">{ayuda}</span>
@@ -92,7 +96,7 @@ export const DatosCliente: React.FC<{ d: Identidad; alCambiar: (k: keyof Identid
               </Campo>
             </div>
           </div>
-          <div className="pt-5 flex flex-col gap-5" style={{ borderTop: '1px solid rgba(27,31,27,0.15)' }}>
+          <div className="pt-5 flex flex-col gap-5 border-t border-tinta/15">
             <p className="eyebrow text-piedra">Representante · firma el contrato</p>
             <div className="grid gap-5 tab:grid-cols-2">
               <Campo etiqueta="Nombre completo">

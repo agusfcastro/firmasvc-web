@@ -1,54 +1,50 @@
 import React from 'react';
+import { ArrowRight } from 'lucide-react';
 import { Button } from './Button';
 import { Counter } from './Counter';
 import { VideoVSL } from './VideoVSL';
 import { openCalendly } from '../lib/calendly';
 
-import simboloClaro from '../assets/brand/simbolo-claro.png';
-
-export const Hero: React.FC = () => {
-  return (
-    <section id="top" className="relative overflow-hidden text-center pt-8 desk:pt-10 pb-16">
-      {/* Rúbrica de marca como marca de agua, centrada detrás del titular */}
-      <img
-        src={simboloClaro}
-        alt=""
-        aria-hidden="true"
-        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none select-none"
-        style={{ width: 'min(140vw, 1400px)', maxWidth: 'none', maxHeight: '100%', objectFit: 'contain', opacity: 0.06 }}
-      />
-
-      <div className="wrap relative flex flex-col items-center gap-8">
-        <h1 className="h1">
-          blindamos legalmente
-          <br />
-          <span className="text-bosque">tu negocio digital</span>
-        </h1>
-
-        <VideoVSL />
-
-        <div className="flex flex-wrap justify-center gap-3">
-          <Button size="lg" onClick={openCalendly}>
-            Agendar auditoría →
-          </Button>
-          <Button
-            size="lg"
-            variant="ghost"
-            onClick={() => document.getElementById('services')?.scrollIntoView({ behavior: 'smooth' })}
-          >
-            Conocer servicios
-          </Button>
+/**
+ * Hero de la landing en la línea de los posteos de @agustin.legales. Titular en
+ * Archivo pesada con la frase clave resaltada en un bloque tinta, el video como
+ * tarjeta redondeada con la firma de Agustín y los botones redondeados.
+ *
+ * En celular va todo apilado (promesa, video, botones). Desde `wide` la promesa
+ * y los botones quedan a la izquierda y el video a la derecha.
+ */
+/** deLanding es para /landing: saca el botón que baja a Servicios, que ahí no existe, y suma el logo a la derecha de la firma del video. */
+export const Hero: React.FC<{ deLanding?: boolean }> = ({ deLanding = false }) => (
+  <section id="top" className="relative overflow-hidden text-center wide:text-left pt-8 desk:pt-9 pb-16 desk:pb-20">
+    <div className="wrap relative flex flex-col items-center gap-6">
+      <div className="w-full grid grid-cols-1 wide:grid-cols-[5fr_6fr] gap-6 wide:gap-x-12 wide:gap-y-7 items-center">
+        <div className="flex flex-col items-center wide:items-start gap-3 wide:col-start-1 wide:row-start-1 wide:self-end">
+          <p className="eyebrow text-piedra">Coach, infoproductor, dueño de agencia</p>
+          <h1 className="font-extrabold leading-[1.06] tracking-[-0.045em] max-w-[24ch]" style={{ fontSize: 'clamp(30px, 3.2vw, 46px)', textWrap: 'balance' }}>
+            No regales <span className="inline-block bg-tinta text-marfil px-[0.12em] pb-[0.04em]">ni un dólar más.</span> Blindamos tu negocio contra reembolsos, morosos y problemas con el equipo.
+          </h1>
+          <p className="text-piedra max-w-[30em]" style={{ fontSize: 'clamp(17px,1.6vw,20px)', lineHeight: 1.4, textWrap: 'balance' }}>
+            El sistema legal que utilizan los negocios de alta facturación.
+          </p>
         </div>
 
-        <p
-          className="text-piedra max-w-[26em]"
-          style={{ fontSize: 'clamp(17px,2vw,22px)', lineHeight: 1.45, textWrap: 'balance' }}
-        >
-          Soluciones estratégicas que evitan que reembolsos, morosos y tu equipo se coman tu facturación.
-        </p>
+        <div className="w-full wide:col-start-2 wide:row-start-1 wide:row-span-2">
+          <VideoVSL conLogo={deLanding} />
+        </div>
 
-        <Counter />
+        <div className="flex flex-wrap justify-center wide:justify-start gap-3 wide:col-start-1 wide:row-start-2 wide:self-start">
+          <Button size="lg" onClick={openCalendly}>
+            Agendar auditoría <ArrowRight size={18} aria-hidden="true" />
+          </Button>
+          {!deLanding && (
+            <Button size="lg" variant="ghost" onClick={() => document.getElementById('portal')?.scrollIntoView({ behavior: 'smooth' })}>
+              Ver el portal
+            </Button>
+          )}
+        </div>
       </div>
-    </section>
-  );
-};
+
+      <Counter />
+    </div>
+  </section>
+);

@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Download, FileText, Mail, Paperclip, Plus, RefreshCw, Send, StickyNote, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Download, Eye, FileText, Mail, MessageSquare, Paperclip, Plus, RefreshCw, Send, StickyNote, Trash2, Upload } from 'lucide-react';
 import { Button } from '../Button';
 import { supabase } from './supabase';
 import { navegar } from './navegacion';
 import { useVistaPrevia } from './vistaPrevia';
 import { Aviso, Campo, Encabezado, Enlace, Etiqueta, Marco, Pestanas, claseInput } from './ui';
+import { Selector, Fecha } from './campos';
 import { permisosDe, type Organizacion, type Perfil } from './tipos';
 import {
   AYUDA_SEMAFORO,
@@ -19,6 +20,10 @@ import {
   type Causa,
 } from './crm/reglasCasos';
 import { dinero, hoyISO } from './crm/tipos';
+import { FormularioDelAsunto, type PedidoContrato } from './pedidos/Pedidos';
+import { registrarLectura } from './lecturas';
+import { VisorComentarios, tipoVisor } from './comentarios/VisorComentarios';
+import { rutasDeVersiones } from './editor/versiones';
 import {
   BUCKET_ASUNTOS,
   ESTADOS,
@@ -42,11 +47,15 @@ import {
   type Novedad,
   type TipoAsunto,
 } from './asuntos';
+import { mensajeAmable } from './errores';
+import { claseBotonHero } from '../Button';
+import { confirmar } from './confirmar';
+import { avisar } from './avisar';
 
 /**
  * Estado de asuntos en /portal/asuntos y /portal/asuntos/:id.
  * Una sola gestión para los trámites con FIRMA y los conflictos de la
- * empresa. Los crean FIRMA o el cliente (titular y CSM) y pueden vincularse
+ * empresa. Los crean FIRMA o el cliente (titular y Account Manager) y pueden vincularse
  * a un cliente del CRM. Un reclamo de reembolso o contracargo lleva además
  * su caso de conflicto, con los indicadores del protocolo (CRM › Casos de
  * conflicto). Cada asunto tiene un chat en vivo, una bitácora con notas
@@ -54,7 +63,7 @@ import {
  * salen por mail.
  */
 
-const claseTextarea = `${claseInput.replace('h-12', 'min-h-[110px]')} py-3 leading-[1.5]`;
+const claseTextarea = `${claseInput.replace('h-10', 'min-h-[110px]')} py-3 leading-[1.5]`;
 
 const rotuloEstado = (e: EstadoAsunto, esFirma: boolean) => (esFirma ? ESTADO_ASUNTO[e].firma : ESTADO_ASUNTO[e].cliente);
 
@@ -104,10 +113,10 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [clientesCrm, setClientesCrm] = useState<ClienteCrm[]>([]);
   const [nombresCliente, setNombresCliente] = useState<Record<string, string>>({});
-  const puedeCrear = !vista;
+  // Quien entra solo por su cartera ve los asuntos de sus clientes, pero no abre asuntos nuevos.
+  const puedeCrear = !vista && (esFirma || permisosDe(perfil.rol).casos);
 
   const cargar = useCallback(async () => {
     if (!supabase) return;
@@ -162,7 +171,6 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
   const cerrados = visibles.filter((a) => a.estado === 'finalizado');
 
   function nuevo() {
-    setOk(null);
     setError(null);
     setBorrador({
       organizacion_id: esFirma ? filtro || orgs[0]?.id || '' : orgPropia ?? '',
@@ -235,7 +243,7 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
       .single();
     if (e1 || !data) {
       setGuardando(false);
-      return setError(e1?.message ?? 'No se pudo crear el asunto.');
+      return setError(mensajeAmable(e1, 'No se pudo crear el asunto.'));
     }
     const avisos: string[] = [];
     if (conCaso) {
@@ -272,14 +280,14 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
     }
     setGuardando(false);
     setBorrador(null);
-    setOk([nota, ...avisos].join(' '));
+    avisar([nota, ...avisos].join(' '));
     void cargar();
   }
 
   return (
     <Marco perfil={perfil}>
       <Encabezado
-        eyebrow={esFirma ? 'Estado de asuntos · Todas las empresas' : 'Estado de asuntos'}
+        eyebrow={esFirma ? 'Asuntos · Todas las empresas' : 'Asuntos'}
         titulo={
           esFirma ? (
             <>
@@ -287,13 +295,13 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
             </>
           ) : (
             <>
-              Tus asuntos con <span className="text-bosque">FIRMA</span>
+              Tus asuntos, <span className="text-bosque whitespace-nowrap">siempre al día.</span>
             </>
           )
         }
         bajada={
           esFirma
-            ? 'Trámites y conflictos de cada empresa. Las novedades que sumás le llegan por mail al titular y al CSM.'
+            ? 'Trámites y conflictos de cada empresa. Las novedades que sumás le llegan por mail al titular y al Account Manager.'
             : 'Trámites y conflictos de tu empresa, con su estado, el próximo paso y las novedades. Cuando algo cambia, te avisamos por mail.'
         }
         acciones={
@@ -307,49 +315,48 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
 
       <div className="wrap py-10 desk:py-14 flex flex-col gap-8">
         {error && <Aviso tipo="error">{error}</Aviso>}
-        {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
         {borrador && (
-          <form onSubmit={crear} className="bg-white border border-[rgba(27,31,27,0.15)] p-6 desk:p-8 flex flex-col gap-5 max-w-[820px]">
+          <form onSubmit={crear} className="bg-white border border-tinta/15 p-6 desk:p-8 flex flex-col gap-5 max-w-[820px]">
             <p className="h3">Nuevo asunto</p>
             <div className="grid gap-5 tab:grid-cols-2">
               {esFirma && (
                 <Campo etiqueta="Empresa">
-                  <select className={claseInput} value={borrador.organizacion_id} onChange={(e) => cambiar({ organizacion_id: e.target.value, cliente_id: '' })}>
+                  <Selector className={claseInput} value={borrador.organizacion_id} onChange={(e) => cambiar({ organizacion_id: e.target.value, cliente_id: '' })}>
                     {orgs.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.nombre}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </Campo>
               )}
               <Campo etiqueta="Tipo">
-                <select className={claseInput} value={borrador.tipo} onChange={(e) => cambiar({ tipo: e.target.value as TipoAsunto, motivo: '' })}>
+                <Selector className={claseInput} value={borrador.tipo} onChange={(e) => cambiar({ tipo: e.target.value as TipoAsunto, motivo: '' })}>
                   {Object.entries(TIPO_ASUNTO).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </Campo>
               {borrador.tipo === 'conflicto' && (
                 <Campo etiqueta="Motivo" ayuda={borrador.motivo ? MOTIVO_CONFLICTO[borrador.motivo].ayuda : undefined}>
-                  <select required className={claseInput} value={borrador.motivo} onChange={(e) => cambiar({ motivo: e.target.value as MotivoConflicto | '' })}>
+                  <Selector required className={claseInput} value={borrador.motivo} onChange={(e) => cambiar({ motivo: e.target.value as MotivoConflicto | '' })}>
                     <option value="">Elegí</option>
                     {MOTIVOS.map((m) => (
                       <option key={m} value={m}>
                         {MOTIVO_CONFLICTO[m].titulo}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </Campo>
               )}
               <Campo
                 etiqueta={llevaCaso(borrador.motivo || null) ? 'Cliente' : 'Cliente (opcional)'}
                 ayuda={clientesCrm.length ? 'Si el asunto es sobre un cliente de la empresa, vinculalo: aparece en su ficha del CRM.' : 'La empresa no tiene clientes cargados en el CRM.'}
               >
-                <select
+                <Selector
                   required={llevaCaso(borrador.motivo || null)}
                   className={claseInput}
                   value={borrador.cliente_id}
@@ -363,7 +370,7 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
                       {c.codigo ? ` · ${c.codigo}` : ''}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </Campo>
             </div>
             <Campo etiqueta="Título" ayuda={esFirma ? 'Lo ve el cliente. Por ejemplo, Registro de la marca ante el INPI.' : 'Una frase corta. Por ejemplo, Reclamo de Juan Pérez por el programa de 6 meses.'}>
@@ -376,14 +383,14 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
                 <p className="text-sm text-piedra -mt-2">Con esto se abre su caso y cuenta en los indicadores del protocolo. Etapa, semáforo y decisión se siguen desde el asunto.</p>
                 <div className="grid gap-5 tab:grid-cols-2">
                   <Campo etiqueta="Causa">
-                    <select required className={claseInput} value={borrador.causa} onChange={(e) => cambiar({ causa: e.target.value as Causa | '' })}>
+                    <Selector required className={claseInput} value={borrador.causa} onChange={(e) => cambiar({ causa: e.target.value as Causa | '' })}>
                       <option value="">Elegí</option>
                       {CAUSAS.map((k) => (
                         <option key={k} value={k}>
                           {ROTULO_CAUSA[k]}
                         </option>
                       ))}
-                    </select>
+                    </Selector>
                   </Campo>
                   <Campo etiqueta="Canal" ayuda="Por dónde llegó el reclamo.">
                     <input list="canales-asunto" maxLength={80} className={claseInput} value={borrador.canal} onChange={(e) => cambiar({ canal: e.target.value })} />
@@ -397,7 +404,7 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
                     <input inputMode="decimal" className={claseInput} value={borrador.monto_reclamado} onChange={(e) => cambiar({ monto_reclamado: e.target.value })} />
                   </Campo>
                   <label className="flex items-center gap-3 text-[15px] cursor-pointer self-end h-12">
-                    <input type="checkbox" className="w-4 h-4 accent-[#173A2F]" checked={borrador.contracargo} onChange={(e) => cambiar({ contracargo: e.target.checked })} />
+                    <input type="checkbox" className="w-4 h-4 accent-bosque" checked={borrador.contracargo} onChange={(e) => cambiar({ contracargo: e.target.checked })} />
                     Hubo contracargo con la tarjeta
                   </label>
                 </div>
@@ -408,16 +415,16 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
               <>
                 <div className="grid gap-5 tab:grid-cols-2">
                   <Campo etiqueta="Estado">
-                    <select className={claseInput} value={borrador.estado} onChange={(e) => cambiar({ estado: e.target.value as EstadoAsunto })}>
+                    <Selector className={claseInput} value={borrador.estado} onChange={(e) => cambiar({ estado: e.target.value as EstadoAsunto })}>
                       {ESTADOS.map((e) => (
                         <option key={e} value={e}>
                           {ESTADO_ASUNTO[e].firma}
                         </option>
                       ))}
-                    </select>
+                    </Selector>
                   </Campo>
                   <Campo etiqueta="Vence" ayuda="Opcional. Un plazo que el cliente tenga que tener presente.">
-                    <input type="date" className={claseInput} value={borrador.vence_en} onChange={(e) => cambiar({ vence_en: e.target.value })} />
+                    <Fecha className={claseInput} value={borrador.vence_en} onChange={(e) => cambiar({ vence_en: e.target.value })} />
                   </Campo>
                 </div>
                 <Campo etiqueta="Próximo paso" ayuda="Opcional. Qué sigue y quién lo hace.">
@@ -433,8 +440,8 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
             </Campo>
             {esFirma && borrador.novedad.trim() && (
               <label className="flex items-center gap-3 text-[15px] cursor-pointer">
-                <input type="checkbox" className="w-4 h-4 accent-[#173A2F]" checked={borrador.avisar} onChange={(e) => cambiar({ avisar: e.target.checked })} />
-                Avisar por mail al titular y al CSM de la empresa
+                <input type="checkbox" className="w-4 h-4 accent-bosque" checked={borrador.avisar} onChange={(e) => cambiar({ avisar: e.target.checked })} />
+                Avisar por mail al titular y al Account Manager de la empresa
               </label>
             )}
             <div className="flex flex-wrap gap-3">
@@ -455,14 +462,14 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
             </Campo>
             {esFirma && orgs.length > 1 && (
               <Campo etiqueta="Empresa">
-                <select className={claseInput} value={filtro} onChange={(e) => setFiltro(e.target.value)}>
+                <Selector className={claseInput} value={filtro} onChange={(e) => setFiltro(e.target.value)}>
                   <option value="">Todas</option>
                   {orgs.map((o) => (
                     <option key={o.id} value={o.id}>
                       {o.nombre}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </Campo>
             )}
           </div>
@@ -478,7 +485,9 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
             <p className="text-[15px] leading-[1.6] text-piedra">
               {esFirma
                 ? 'Creá el primero con Nuevo asunto. El cliente lo ve en esta sección y recibe las novedades por mail.'
-                : 'Acá vas a ver los trámites que FIRMA lleva para tu empresa. Si tenés un conflicto con un cliente o con tu equipo, abrilo con Nuevo asunto.'}
+                : puedeCrear
+                  ? 'Acá vas a ver los trámites que FIRMA lleva para tu empresa. Si tenés un conflicto con un cliente o con tu equipo, abrilo con Nuevo asunto.'
+                  : 'Acá vas a ver los asuntos de los clientes de tu cartera.'}
             </p>
           </div>
         ) : (
@@ -514,10 +523,10 @@ const ListaGrupo: React.FC<{ titulo?: string; asuntos: Asunto[]; esFirma: boolea
       <ul className="grid gap-3">
         {asuntos.map((a) => (
           <li key={a.id}>
-            <Enlace a={`/portal/asuntos/${a.id}`} className="group flex flex-col tab:flex-row tab:items-center gap-4 bg-white border border-[rgba(27,31,27,0.15)] p-5 desk:p-6 transition-colors duration-150 hover:border-bosque">
+            <Enlace a={`/portal/asuntos/${a.id}`} className="group flex flex-col tab:flex-row tab:items-center gap-4 bg-white border border-tinta/15 p-5 desk:p-6 transition-colors duration-150 hover:border-bosque">
               <div className="flex flex-col gap-2 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-3">
-                  {a.codigo && <span className="font-mono text-[12px] font-medium text-bosque bg-[#E4E9E3] px-2 py-0.5">{a.codigo}</span>}
+                  {a.codigo && <span className="font-mono text-[12px] font-medium text-bosque bg-bosque-suave px-2 py-0.5">{a.codigo}</span>}
                   <span className="eyebrow text-[11px] text-piedra">
                     {a.motivo ? MOTIVO_CONFLICTO[a.motivo].titulo : TIPO_ASUNTO[a.tipo]}
                     {empresa ? ` · ${empresa(a.organizacion_id)}` : ''}
@@ -550,7 +559,7 @@ const ListaGrupo: React.FC<{ titulo?: string; asuntos: Asunto[]; esFirma: boolea
 /* ------------------------------------------------------------------ */
 /* Detalle: chat, bitácora y documentos                                 */
 /* ------------------------------------------------------------------ */
-type PestanaAsunto = 'chat' | 'bitacora' | 'documentos';
+type PestanaAsunto = 'chat' | 'bitacora' | 'documentos' | 'formulario';
 type Lado = 'firma' | 'cliente';
 interface Autor {
   nombre: string | null;
@@ -567,7 +576,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
   const miLado: Lado = esFirma ? 'firma' : 'cliente';
   const [pestana, setPestana] = useState<PestanaAsunto>(() => {
     const p = new URLSearchParams(window.location.search).get('pestana');
-    return p === 'bitacora' || p === 'documentos' ? p : 'chat';
+    return p === 'bitacora' || p === 'documentos' || p === 'formulario' ? p : 'chat';
   });
   const [asunto, setAsunto] = useState<Asunto | null | undefined>(undefined);
   const [novedades, setNovedades] = useState<Novedad[]>([]);
@@ -577,13 +586,13 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
   const [empresa, setEmpresa] = useState('');
   const [cliente, setCliente] = useState<{ id: string; nombre: string; codigo: string | null; moneda: string } | null>(null);
   const [caso, setCaso] = useState<Caso | null>(null);
+  const [pedido, setPedido] = useState<PedidoContrato | null>(null);
   const [otroPresente, setOtroPresente] = useState(false);
   const veCrm = permisosDe(perfil.rol).crm;
   const [edicion, setEdicion] = useState<{ titulo: string; proximo_paso: string; vence_en: string; tipo: TipoAsunto; motivo: MotivoConflicto | ''; cliente_id: string; causa: Causa | '' } | null>(null);
   const [clientesEmpresa, setClientesEmpresa] = useState<ClienteCrm[]>([]);
   const [ocupado, setOcupado] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
 
   const conocerAutores = useCallback(async (ids: (string | null)[]) => {
     if (!supabase) return;
@@ -612,21 +621,29 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
     void conocerAutores([...nov.map((x) => x.autor_id), ...msj.map((x) => x.autor_id), ...arc.map((x) => x.subido_por)]);
     if (a) {
       const asu = a as Asunto;
-      const [{ data: o }, { data: cl }, { data: k }] = await Promise.all([
+      const [{ data: o }, { data: cl }, { data: k }, { data: pc }] = await Promise.all([
         supabase.from('organizaciones').select('nombre').eq('id', asu.organizacion_id).maybeSingle(),
         asu.cliente_id ? supabase.from('crm_clientes').select('id, nombre, codigo, moneda').eq('id', asu.cliente_id).maybeSingle() : Promise.resolve({ data: null }),
         // Sin la migración 0024 la columna no existe y la consulta falla: queda sin caso.
         supabase.from('crm_casos').select('*').eq('asunto_id', id).maybeSingle(),
+        // Igual con la 0034: sin la tabla, el asunto no tiene formulario.
+        supabase.from('pedidos_contrato').select('*').eq('asunto_id', id).maybeSingle(),
       ]);
       setEmpresa((o?.nombre as string | undefined) ?? '');
       setCliente((cl as { id: string; nombre: string; codigo: string | null; moneda: string } | null) ?? null);
       setCaso((k as Caso | null) ?? null);
+      setPedido((pc as PedidoContrato | null) ?? null);
     }
   }, [id, conocerAutores]);
 
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  // Lo que abre FIRMA queda en la bitácora del negocio. La base decide qué se anota.
+  useEffect(() => {
+    registrarLectura('asunto', id);
+  }, [id]);
 
   // Chat en vivo y quién tiene el asunto abierto. En la vista previa se mira sin anunciarse.
   useEffect(() => {
@@ -665,7 +682,6 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
 
   function cambiarPestana(p: PestanaAsunto) {
     setPestana(p);
-    setOk(null);
     setError(null);
     const url = new URL(window.location.href);
     if (p === 'chat') url.searchParams.delete('pestana');
@@ -713,7 +729,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
       .eq('id', asunto.id);
     if (e1) {
       setOcupado('');
-      return setError(e1.message);
+      return setError(mensajeAmable(e1));
     }
     if (abrirCaso) {
       // El caso se abre con la fecha del asunto, así cuenta desde que llegó el reclamo.
@@ -728,29 +744,31 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
     }
     setOcupado('');
     setEdicion(null);
-    setOk(abrirCaso ? 'Datos guardados. Se abrió el caso de conflicto y ya cuenta en los indicadores.' : 'Datos del asunto guardados.');
+    avisar(abrirCaso ? 'Datos guardados. Se abrió el caso de conflicto y ya cuenta en los indicadores.' : 'Datos del asunto guardados.');
     void cargar();
   }
 
   async function borrar() {
     if (!supabase || !asunto) return;
-    const aviso = caso
-      ? '¿Eliminar este asunto? Se elimina también su caso de conflicto, que deja de contar en los indicadores, con el chat, la bitácora y los documentos. No se puede deshacer.'
-      : '¿Eliminar este asunto? Se eliminan el chat, la bitácora y los documentos. No se puede deshacer.';
-    if (!window.confirm(aviso)) return;
+    const detalle = caso
+      ? 'Se elimina también su caso de conflicto, que deja de contar en los indicadores, con el chat, la bitácora y los documentos. No se puede deshacer.'
+      : 'Se eliminan el chat, la bitácora y los documentos. No se puede deshacer.';
+    if (!(await confirmar({ titulo: '¿Eliminar este asunto?', detalle, accion: 'Eliminar el asunto' }))) return;
     setOcupado('borrar');
     setError(null);
     // Los archivos se leen antes, porque al borrar el asunto la base borra su lista.
     const { data: lista } = await supabase.from('asunto_archivos').select('ruta').eq('asunto_id', asunto.id);
+    const versiones = await rutasDeVersiones('asunto_id', [asunto.id]);
     // Con caso, se borra el caso y la base borra su asunto (migración 0026).
     const { error: e } = caso
       ? await supabase.from('crm_casos').delete().eq('id', caso.id)
       : await supabase.from('asuntos').delete().eq('id', asunto.id);
     if (e) {
       setOcupado('');
-      return setError(e.message);
+      return setError(mensajeAmable(e));
     }
-    if (lista?.length) await supabase.storage.from(BUCKET_ASUNTOS).remove(lista.map((a) => a.ruta));
+    const rutas = [...new Set([...(lista ?? []).map((a) => a.ruta as string), ...versiones])];
+    if (rutas.length) await supabase.storage.from(BUCKET_ASUNTOS).remove(rutas);
     navegar('/portal/asuntos');
   }
 
@@ -788,7 +806,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
         bajada={
           <span className="inline-flex flex-wrap items-center gap-3">
             <Etiqueta tono={ESTADO_ASUNTO[asunto.estado].tono}>{rotuloEstado(asunto.estado, esFirma)}</Etiqueta>
-            {asunto.codigo && <span className="font-mono text-[13px] font-medium text-bosque bg-[#E4E9E3] px-2 py-0.5">{asunto.codigo}</span>}
+            {asunto.codigo && <span className="font-mono text-[13px] font-medium text-bosque bg-bosque-suave px-2 py-0.5">{asunto.codigo}</span>}
             <span className="text-[15px]">{asunto.motivo ? `${TIPO_ASUNTO[asunto.tipo]} · ${MOTIVO_CONFLICTO[asunto.motivo].titulo}` : TIPO_ASUNTO[asunto.tipo]}</span>
           </span>
         }
@@ -801,12 +819,12 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
               { clave: 'chat', titulo: 'Chat', cuenta: mensajes.length },
               { clave: 'bitacora', titulo: 'Bitácora', cuenta: novedades.length },
               { clave: 'documentos', titulo: 'Documentos', cuenta: archivos.length },
+              ...(pedido ? [{ clave: 'formulario' as const, titulo: 'Formulario' }] : []),
             ]}
             activa={pestana}
             alCambiar={cambiarPestana}
           />
           {error && <Aviso tipo="error">{error}</Aviso>}
-          {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
           {pestana === 'chat' && (
             <Chat
@@ -822,11 +840,22 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
             />
           )}
           {pestana === 'bitacora' && (
-            <Bitacora asunto={asunto} novedades={novedades} esFirma={esFirma} soloLectura={soloLectura} nombreDe={nombreDe} alCambiar={(t) => { setOk(t); void cargar(); }} alError={setError} />
+            <Bitacora asunto={asunto} novedades={novedades} esFirma={esFirma} soloLectura={soloLectura} nombreDe={nombreDe} alCambiar={(t) => { avisar(t); void cargar(); }} alError={setError} />
           )}
           {pestana === 'documentos' && (
-            <Documentos asunto={asunto} archivos={archivos} esFirma={esFirma} soloLectura={soloLectura} nombreDe={nombreDe} alCambiar={(t) => { setOk(t); void cargar(); }} alError={setError} />
+            <Documentos
+              asunto={asunto}
+              archivos={archivos}
+              esFirma={esFirma}
+              soloLectura={soloLectura}
+              miId={perfil.id}
+              nombreDe={nombreDe}
+              conocerAutores={conocerAutores}
+              alCambiar={(t) => { avisar(t); void cargar(); }}
+              alError={setError}
+            />
           )}
+          {pestana === 'formulario' && pedido && <FormularioDelAsunto pedido={pedido} empresa={empresa} puedeCompletar={!esFirma && !soloLectura} esFirma={esFirma} />}
         </div>
 
         <aside className="order-1 desk:order-2 flex flex-col gap-5 bg-marfil-oscuro p-6 self-start">
@@ -840,40 +869,40 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
               ) : (
                 <>
                   <Campo etiqueta="Tipo">
-                    <select className={claseInput} value={edicion.tipo} onChange={(e) => setEdicion({ ...edicion, tipo: e.target.value as TipoAsunto, motivo: '' })}>
+                    <Selector className={claseInput} value={edicion.tipo} onChange={(e) => setEdicion({ ...edicion, tipo: e.target.value as TipoAsunto, motivo: '' })}>
                       {Object.entries(TIPO_ASUNTO).map(([k, v]) => (
                         <option key={k} value={k}>
                           {v}
                         </option>
                       ))}
-                    </select>
+                    </Selector>
                   </Campo>
                   {edicion.tipo === 'conflicto' && (
                     <Campo etiqueta="Motivo" ayuda={llevaCaso(edicion.motivo || null) ? 'Al guardar se abre su caso de conflicto y cuenta en los indicadores.' : undefined}>
-                      <select className={claseInput} value={edicion.motivo} onChange={(e) => setEdicion({ ...edicion, motivo: e.target.value as MotivoConflicto | '' })}>
+                      <Selector className={claseInput} value={edicion.motivo} onChange={(e) => setEdicion({ ...edicion, motivo: e.target.value as MotivoConflicto | '' })}>
                         <option value="">Elegí</option>
                         {MOTIVOS.map((m) => (
                           <option key={m} value={m}>
                             {MOTIVO_CONFLICTO[m].titulo}
                           </option>
                         ))}
-                      </select>
+                      </Selector>
                     </Campo>
                   )}
                   {edicion.tipo === 'conflicto' && llevaCaso(edicion.motivo || null) && (
                     <Campo etiqueta="Causa del reclamo">
-                      <select className={claseInput} value={edicion.causa} onChange={(e) => setEdicion({ ...edicion, causa: e.target.value as Causa | '' })}>
+                      <Selector className={claseInput} value={edicion.causa} onChange={(e) => setEdicion({ ...edicion, causa: e.target.value as Causa | '' })}>
                         <option value="">Elegí</option>
                         {CAUSAS.map((k) => (
                           <option key={k} value={k}>
                             {ROTULO_CAUSA[k]}
                           </option>
                         ))}
-                      </select>
+                      </Selector>
                     </Campo>
                   )}
                   <Campo etiqueta="Cliente del CRM">
-                    <select className={claseInput} value={edicion.cliente_id} onChange={(e) => setEdicion({ ...edicion, cliente_id: e.target.value })}>
+                    <Selector className={claseInput} value={edicion.cliente_id} onChange={(e) => setEdicion({ ...edicion, cliente_id: e.target.value })}>
                       <option value="">Sin cliente</option>
                       {clientesEmpresa.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -881,7 +910,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
                           {c.codigo ? ` · ${c.codigo}` : ''}
                         </option>
                       ))}
-                    </select>
+                    </Selector>
                   </Campo>
                 </>
               )}
@@ -889,7 +918,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
                 <input maxLength={300} className={claseInput} value={edicion.proximo_paso} onChange={(e) => setEdicion({ ...edicion, proximo_paso: e.target.value })} />
               </Campo>
               <Campo etiqueta="Vence">
-                <input type="date" className={claseInput} value={edicion.vence_en} onChange={(e) => setEdicion({ ...edicion, vence_en: e.target.value })} />
+                <Fecha className={claseInput} value={edicion.vence_en} onChange={(e) => setEdicion({ ...edicion, vence_en: e.target.value })} />
               </Campo>
               <div className="flex flex-wrap gap-3">
                 <Button type="submit" size="sm" disabled={ocupado !== ''}>
@@ -904,18 +933,18 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
             <>
               <dl className="flex flex-col gap-4 text-[15px]">
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-[0.16em] text-piedra mb-1">Próximo paso</dt>
+                  <dt className="text-[12.5px] font-medium text-piedra mb-1">Próximo paso</dt>
                   <dd>{asunto.proximo_paso || (asunto.estado === 'finalizado' ? 'Ninguno, el asunto está cerrado.' : 'Lo definimos con la próxima novedad.')}</dd>
                 </div>
                 {asunto.vence_en && (
                   <div>
-                    <dt className="text-[11px] font-medium uppercase tracking-[0.16em] text-piedra mb-1">Vence</dt>
+                    <dt className="text-[12.5px] font-medium text-piedra mb-1">Vence</dt>
                     <dd>{fechaVence(asunto.vence_en)}</dd>
                   </div>
                 )}
                 {cliente && (
                   <div>
-                    <dt className="text-[11px] font-medium uppercase tracking-[0.16em] text-piedra mb-1">Cliente</dt>
+                    <dt className="text-[12.5px] font-medium text-piedra mb-1">Cliente</dt>
                     <dd>
                       {veCrm && !vista ? (
                         <Enlace a={`/portal/crm/${cliente.id}`} className="underline underline-offset-4 hover:text-bosque">
@@ -929,12 +958,12 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
                   </div>
                 )}
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-[0.16em] text-piedra mb-1">Abierto</dt>
+                  <dt className="text-[12.5px] font-medium text-piedra mb-1">Abierto</dt>
                   <dd>{fechaAsunto(asunto.creado_en)}</dd>
                 </div>
                 {asunto.cerrado_en && (
                   <div>
-                    <dt className="text-[11px] font-medium uppercase tracking-[0.16em] text-piedra mb-1">Finalizado</dt>
+                    <dt className="text-[12.5px] font-medium text-piedra mb-1">Finalizado</dt>
                     <dd>{fechaAsunto(asunto.cerrado_en)}</dd>
                   </div>
                 )}
@@ -955,7 +984,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
                   type="button"
                   onClick={() => void borrar()}
                   disabled={ocupado !== ''}
-                  className="self-start inline-flex items-center gap-2 h-10 px-3 -ml-3 text-sm font-medium text-[#8a2b20] transition-colors duration-150 hover:bg-[#f6e7e4] disabled:opacity-40"
+                  className="self-start inline-flex items-center gap-2 h-10 px-3 -ml-3 text-sm font-medium text-peligro transition-colors duration-150 hover:bg-peligro-suave disabled:opacity-40"
                 >
                   <Trash2 size={15} aria-hidden="true" /> {ocupado === 'borrar' ? 'Eliminando…' : 'Eliminar asunto'}
                 </button>
@@ -973,7 +1002,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
 /* Caso de conflicto del asunto                                         */
 /* ------------------------------------------------------------------ */
 const BloqueCaso: React.FC<{ caso: Caso; moneda: string; puedeSeguir: boolean }> = ({ caso, moneda, puedeSeguir }) => (
-  <section className="flex flex-col gap-4 pt-5" style={{ borderTop: '1px solid rgba(27,31,27,0.15)' }}>
+  <section className="flex flex-col gap-4 pt-5 border-t border-tinta/15">
     <p className="eyebrow text-piedra">Caso de conflicto</p>
     <div className="flex flex-wrap gap-2">
       <Etiqueta tono={TONO_ETAPA[caso.etapa]}>{ROTULO_ETAPA[caso.etapa]}</Etiqueta>
@@ -983,18 +1012,18 @@ const BloqueCaso: React.FC<{ caso: Caso; moneda: string; puedeSeguir: boolean }>
     <p className="text-[14px] leading-[1.5]">{AYUDA_SEMAFORO[caso.semaforo]}</p>
     <dl className="flex flex-col gap-3 text-[14px]">
       <div>
-        <dt className="text-[11px] font-medium uppercase tracking-[0.16em] text-piedra mb-1">Causa</dt>
+        <dt className="text-[12.5px] font-medium text-piedra mb-1">Causa</dt>
         <dd>{ROTULO_CAUSA[caso.causa]}</dd>
       </div>
       {caso.monto_reclamado !== null && (
         <div>
-          <dt className="text-[11px] font-medium uppercase tracking-[0.16em] text-piedra mb-1">Monto reclamado</dt>
+          <dt className="text-[12.5px] font-medium text-piedra mb-1">Monto reclamado</dt>
           <dd>{dinero(Number(caso.monto_reclamado), moneda)}</dd>
         </div>
       )}
       {caso.contracargo && (
         <div>
-          <dt className="text-[11px] font-medium uppercase tracking-[0.16em] text-piedra mb-1">Contracargo</dt>
+          <dt className="text-[12.5px] font-medium text-piedra mb-1">Contracargo</dt>
           <dd>{ROTULO_RESULTADO[caso.contracargo_resultado ?? 'pendiente']}</dd>
         </div>
       )}
@@ -1044,7 +1073,7 @@ const Chat: React.FC<{
     alError(null);
     const { data, error } = await supabase.from('asunto_mensajes').insert({ asunto_id: asuntoId, texto: t }).select('*').single();
     setEnviando(false);
-    if (error || !data) return alError(error?.message ?? 'No se pudo mandar el mensaje.');
+    if (error || !data) return alError(mensajeAmable(error, 'No se pudo mandar el mensaje.'));
     setTexto('');
     alEnviar(data as Mensaje);
     // Si la otra parte tiene el asunto abierto, lo ve en el momento. Si no, le llega un mail, como mucho uno cada 15 minutos.
@@ -1054,15 +1083,15 @@ const Chat: React.FC<{
   }
 
   return (
-    <section className="flex flex-col bg-white border border-[rgba(27,31,27,0.15)]" aria-label="Chat del asunto">
-      <div className="flex items-center justify-between gap-3 px-5 py-3 text-[13px] text-piedra" style={{ borderBottom: '1px solid rgba(27,31,27,0.1)' }}>
+    <section className="flex flex-col bg-white border border-tinta/15" aria-label="Chat del asunto">
+      <div className="flex items-center justify-between gap-3 px-5 py-3 text-[13px] text-piedra border-b border-tinta/10">
         <span>Mensajes con {otro}</span>
         <span className="inline-flex items-center gap-2">
           <span aria-hidden="true" className={`w-2 h-2 rounded-full ${otroPresente ? 'bg-bosque' : 'bg-calido'}`} />
           {otroPresente ? `${otro.charAt(0).toUpperCase()}${otro.slice(1)} tiene el asunto abierto` : `Si ${otro} no está conectado, le llega un mail`}
         </span>
       </div>
-      <div ref={fondo} className="h-[440px] overflow-y-auto px-5 py-5 flex flex-col gap-4 bg-[#FBFAF6]">
+      <div ref={fondo} className="h-[440px] overflow-y-auto px-5 py-5 flex flex-col gap-4 bg-marfil-claro">
         {mensajes.length === 0 ? (
           <p className="m-auto text-sm text-piedra text-center max-w-[36ch]">Todavía no hay mensajes. Escribí la primera consulta sobre este asunto.</p>
         ) : (
@@ -1070,10 +1099,10 @@ const Chat: React.FC<{
             const mio = propio(m);
             return (
               <div key={m.id} className={`flex flex-col max-w-[80%] ${mio ? 'self-end items-end' : 'self-start items-start'}`}>
-                <span className="text-[11px] text-piedra mb-1">
+                <span className="text-[12px] text-piedra mb-1">
                   {nombreDe(m.autor_id)} · {fechaHoraAsunto(m.creado_en)}
                 </span>
-                <p className={`px-4 py-2.5 text-[15px] leading-[1.5] whitespace-pre-line break-words ${mio ? 'bg-bosque text-marfil' : 'bg-white border border-[rgba(27,31,27,0.15)]'}`}>{m.texto}</p>
+                <p className={`px-4 py-2.5 text-[15px] leading-[1.5] whitespace-pre-line break-words ${mio ? 'bg-bosque text-marfil' : 'bg-white border border-tinta/15'}`}>{m.texto}</p>
               </div>
             );
           })
@@ -1082,7 +1111,7 @@ const Chat: React.FC<{
       {!soloLectura && (
         <form
           className="flex items-end gap-3 p-4"
-          style={{ borderTop: '1px solid rgba(27,31,27,0.1)' }}
+          style={{ borderTop: '1px solid color-mix(in srgb, var(--color-tinta) 10%, transparent)' }}
           onSubmit={(e) => {
             e.preventDefault();
             void enviar();
@@ -1096,7 +1125,7 @@ const Chat: React.FC<{
             rows={2}
             maxLength={4000}
             placeholder="Escribí un mensaje. Enter envía, Shift + Enter hace un salto de línea."
-            className={`${claseInput.replace('h-12', 'min-h-[52px]')} py-3 leading-[1.4] resize-none`}
+            className={`${claseInput.replace('h-10', 'min-h-[52px]')} py-3 leading-[1.4] resize-none`}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             onKeyDown={(e) => {
@@ -1148,7 +1177,7 @@ const Bitacora: React.FC<{
       const { error } = await supabase.from('asuntos').update({ estado }).eq('id', asunto.id);
       if (error) {
         setGuardando(false);
-        return alError(error.message);
+        return alError(mensajeAmable(error));
       }
     }
     let nota = estado ? 'Estado actualizado.' : '';
@@ -1156,7 +1185,7 @@ const Bitacora: React.FC<{
       const { data, error } = await supabase.from('asunto_novedades').insert({ asunto_id: asunto.id, texto: t, interna }).select('id').single();
       if (error || !data) {
         setGuardando(false);
-        return alError(error?.message ?? 'No se pudo guardar la nota.');
+        return alError(mensajeAmable(error, 'No se pudo guardar la nota.'));
       }
       nota = interna ? 'Nota interna guardada. Solo la ve FIRMA.' : 'Nota guardada.';
       if (!interna && avisar) {
@@ -1174,30 +1203,30 @@ const Bitacora: React.FC<{
   return (
     <section className="flex flex-col gap-6">
       {esFirma && !soloLectura ? (
-        <form onSubmit={guardar} className="bg-white border border-[rgba(27,31,27,0.15)] p-6 flex flex-col gap-4">
+        <form onSubmit={guardar} className="bg-white border border-tinta/15 p-6 flex flex-col gap-4">
           <Campo etiqueta="Nota">
             <textarea maxLength={4000} className={claseTextarea} value={texto} onChange={(e) => setTexto(e.target.value)} />
           </Campo>
           <div className="grid gap-4 tab:grid-cols-2">
             <Campo etiqueta="Cambiar el estado a">
-              <select className={claseInput} value={estado} onChange={(e) => setEstado(e.target.value as EstadoAsunto | '')}>
+              <Selector className={claseInput} value={estado} onChange={(e) => setEstado(e.target.value as EstadoAsunto | '')}>
                 <option value="">Sin cambios</option>
                 {ESTADOS.filter((x) => x !== asunto.estado).map((x) => (
                   <option key={x} value={x}>
                     {ESTADO_ASUNTO[x].firma}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </Campo>
             <div className="flex flex-col justify-end gap-2 pb-1">
               <label className="flex items-center gap-3 text-[15px] cursor-pointer">
-                <input type="checkbox" className="w-4 h-4 accent-[#173A2F]" checked={interna} onChange={(e) => setInterna(e.target.checked)} />
+                <input type="checkbox" className="w-4 h-4 accent-bosque" checked={interna} onChange={(e) => setInterna(e.target.checked)} />
                 <span>
                   Nota interna <span className="text-piedra">(solo FIRMA)</span>
                 </span>
               </label>
               <label className={`flex items-center gap-3 text-[15px] ${interna ? 'opacity-50' : 'cursor-pointer'}`}>
-                <input type="checkbox" className="w-4 h-4 accent-[#173A2F]" disabled={interna} checked={avisar && !interna} onChange={(e) => setAvisar(e.target.checked)} />
+                <input type="checkbox" className="w-4 h-4 accent-bosque" disabled={interna} checked={avisar && !interna} onChange={(e) => setAvisar(e.target.checked)} />
                 Avisar por mail a la empresa
               </label>
             </div>
@@ -1217,8 +1246,8 @@ const Bitacora: React.FC<{
           {novedades.map((n) => {
             const Icono = ICONO_NOVEDAD[n.tipo] ?? StickyNote;
             return (
-              <li key={n.id} className="relative pl-8 pb-7 last:pb-0 border-l border-[rgba(27,31,27,0.15)] last:border-transparent ml-2">
-                <span aria-hidden="true" className={`absolute -left-[13px] top-0 w-[26px] h-[26px] flex items-center justify-center rounded-full ${n.interna ? 'bg-[#f6e7e4] text-[#8a2b20]' : 'bg-marfil-oscuro text-bosque'}`}>
+              <li key={n.id} className="relative pl-8 pb-7 last:pb-0 border-l border-tinta/15 last:border-transparent ml-2">
+                <span aria-hidden="true" className={`absolute -left-[13px] top-0 w-[26px] h-[26px] flex items-center justify-center rounded-full ${n.interna ? 'bg-peligro-suave text-peligro' : 'bg-marfil-oscuro text-bosque'}`}>
                   <Icono size={13} />
                 </span>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-piedra mb-1.5">
@@ -1249,12 +1278,40 @@ const Documentos: React.FC<{
   archivos: Archivo[];
   esFirma: boolean;
   soloLectura: boolean;
+  miId: string;
   nombreDe: (autorId: string | null) => string;
+  conocerAutores: (ids: (string | null)[]) => Promise<void> | void;
   alCambiar: (t: string) => void;
   alError: (t: string | null) => void;
-}> = ({ asunto, archivos, esFirma, soloLectura, nombreDe, alCambiar, alError }) => {
+}> = ({ asunto, archivos, esFirma, soloLectura, miId, nombreDe, conocerAutores, alCambiar, alError }) => {
   const [ocupado, setOcupado] = useState('');
   const entrada = useRef<HTMLInputElement>(null);
+  // El documento abierto en el visor va en la dirección (?documento=), así el aviso por mail lleva directo a él.
+  const [abierto, setAbierto] = useState<string | null>(() => new URLSearchParams(window.location.search).get('documento'));
+  const [abiertosPorArchivo, setAbiertosPorArchivo] = useState<Record<string, number>>({});
+
+  const contarComentarios = useCallback(async () => {
+    if (!supabase) return;
+    // Sin la migración 0065 la tabla no existe: quedan sin contador.
+    const { data } = await supabase.from('asunto_comentarios').select('archivo_id, interna').eq('asunto_id', asunto.id).is('padre_id', null).is('resuelto_en', null);
+    const cuenta: Record<string, number> = {};
+    for (const c of (data as { archivo_id: string; interna: boolean }[]) ?? []) if (esFirma || !c.interna) cuenta[c.archivo_id] = (cuenta[c.archivo_id] ?? 0) + 1;
+    setAbiertosPorArchivo(cuenta);
+  }, [asunto.id, esFirma]);
+
+  useEffect(() => {
+    void contarComentarios();
+  }, [contarComentarios]);
+
+  function abrir(id: string | null) {
+    setAbierto(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('documento', id);
+    else url.searchParams.delete('documento');
+    window.history.replaceState({}, '', url);
+  }
+  const cerrarVisor = useCallback(() => abrir(null), []);
+  const archivoAbierto = archivos.find((a) => a.id === abierto && tipoVisor(a.nombre));
 
   async function subir(archivo: File) {
     if (!supabase) return;
@@ -1269,18 +1326,18 @@ const Documentos: React.FC<{
     const { error: e1 } = await supabase.storage.from(BUCKET_ASUNTOS).upload(ruta, cuerpo, { contentType: mime, upsert: false });
     if (e1) {
       setOcupado('');
-      return alError(`No se pudo subir el archivo. ${e1.message}`);
+      return alError(mensajeAmable(e1, 'No se pudo subir el archivo.'));
     }
     const { data, error: e2 } = await supabase.from('asunto_archivos').insert({ asunto_id: asunto.id, nombre: archivo.name.slice(0, 200), ruta, bytes: archivo.size }).select('id').single();
     if (e2 || !data) {
       await supabase.storage.from(BUCKET_ASUNTOS).remove([ruta]);
       setOcupado('');
-      return alError(e2?.message ?? 'No se pudo guardar el archivo.');
+      return alError(mensajeAmable(e2, 'No se pudo guardar el archivo.'));
     }
     const r = await avisarPorMail('archivo', data.id);
     setOcupado('');
     if (entrada.current) entrada.current.value = '';
-    alCambiar(r.ok && r.avisados ? `Archivo subido. Le avisamos por mail a ${esFirma ? 'la empresa' : 'FIRMA'}.` : 'Archivo subido.');
+    alCambiar(r.ok && r.avisados ? `Subiste ${archivo.name}. Le avisamos por mail a ${esFirma ? 'la empresa' : 'FIRMA'}.` : `Subiste ${archivo.name}.`);
   }
 
   async function descargar(a: Archivo) {
@@ -1293,23 +1350,25 @@ const Documentos: React.FC<{
   }
 
   async function borrar(a: Archivo) {
-    if (!supabase || !window.confirm(`¿Borrar ${a.nombre}? No se puede deshacer.`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Borrar ${a.nombre}?`, detalle: 'No se puede deshacer.', accion: 'Borrar' }))) return;
     setOcupado(`borrar-${a.id}`);
+    // Las versiones se leen antes, porque al borrar el documento la base borra su lista.
+    const versiones = await rutasDeVersiones('archivo_id', [a.id]);
     const { error } = await supabase.from('asunto_archivos').delete().eq('id', a.id);
-    if (!error) await supabase.storage.from(BUCKET_ASUNTOS).remove([a.ruta]);
+    if (!error) await supabase.storage.from(BUCKET_ASUNTOS).remove([...new Set([a.ruta, ...versiones])]);
     setOcupado('');
-    if (error) return alError(error.message);
+    if (error) return alError(mensajeAmable(error));
     alCambiar('Archivo borrado.');
   }
 
   return (
     <section className="flex flex-col gap-6">
       {!soloLectura && (
-        <div className="bg-white border border-[rgba(27,31,27,0.15)] p-6 flex flex-col tab:flex-row tab:items-center gap-4 justify-between">
+        <div className="bg-white border border-tinta/15 p-6 flex flex-col tab:flex-row tab:items-center gap-4 justify-between">
           <p className="text-[15px] leading-[1.5] text-piedra max-w-[46ch]">
-            Subí documentos del asunto: PDF, Word, Excel o imágenes, hasta 20 MB. {esFirma ? 'La empresa' : 'FIRMA'} recibe un aviso por mail.
+            Subí documentos del asunto: PDF, Word, Excel o imágenes, hasta 20 MB. {esFirma ? 'La empresa' : 'FIRMA'} recibe un aviso por mail. Los PDF y Word se pueden ver y comentar acá mismo.
           </p>
-          <label className={`inline-flex items-center justify-center gap-2 h-[52px] px-6 bg-bosque text-marfil text-[15px] font-medium whitespace-nowrap transition-colors duration-150 hover:bg-bosque-dark ${ocupado ? 'opacity-60 pointer-events-none' : 'cursor-pointer'}`}>
+          <label className={`${claseBotonHero('primary', 'lg')} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tinta ${ocupado ? 'opacity-60 pointer-events-none' : 'cursor-pointer'}`}>
             <Upload size={16} aria-hidden="true" />
             {ocupado === 'subir' ? 'Subiendo…' : 'Subir documento'}
             <input
@@ -1329,9 +1388,9 @@ const Documentos: React.FC<{
       {archivos.length === 0 ? (
         <p className="text-sm text-piedra">Todavía no hay documentos en este asunto.</p>
       ) : (
-        <ul className="flex flex-col bg-white border border-[rgba(27,31,27,0.15)]">
+        <ul className="flex flex-col bg-white border border-tinta/15">
           {archivos.map((a) => (
-            <li key={a.id} className="flex flex-col tab:flex-row tab:items-center gap-3 px-5 py-4" style={{ borderTop: '1px solid rgba(27,31,27,0.08)' }}>
+            <li key={a.id} className="flex flex-col tab:flex-row tab:items-center gap-3 px-5 py-4 border-t border-tinta/8">
               <FileText size={20} className="hidden tab:block shrink-0 text-bosque" aria-hidden="true" />
               <div className="flex flex-col min-w-0 flex-1">
                 <span className="font-medium break-words">{a.nombre}</span>
@@ -1341,6 +1400,13 @@ const Documentos: React.FC<{
                 </span>
               </div>
               <div className="flex items-center gap-4 shrink-0">
+                {tipoVisor(a.nombre) && (
+                  <button type="button" onClick={() => abrir(a.id)} className="inline-flex items-center gap-2 text-sm font-medium text-bosque underline underline-offset-4">
+                    {abiertosPorArchivo[a.id] ? <MessageSquare size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                    {soloLectura ? 'Ver' : 'Ver y comentar'}
+                    {abiertosPorArchivo[a.id] ? ` (${abiertosPorArchivo[a.id]})` : ''}
+                  </button>
+                )}
                 <button type="button" onClick={() => descargar(a)} disabled={ocupado !== ''} className="inline-flex items-center gap-2 text-sm font-medium text-bosque underline underline-offset-4 disabled:opacity-50">
                   <Download size={14} aria-hidden="true" />
                   {ocupado === `bajar-${a.id}` ? 'Abriendo…' : 'Descargar'}
@@ -1354,6 +1420,20 @@ const Documentos: React.FC<{
             </li>
           ))}
         </ul>
+      )}
+
+      {archivoAbierto && (
+        <VisorComentarios
+          archivo={archivoAbierto}
+          esFirma={esFirma}
+          soloLectura={soloLectura}
+          miId={miId}
+          nombreDe={nombreDe}
+          conocerAutores={conocerAutores}
+          alCerrar={cerrarVisor}
+          alCambiar={() => void contarComentarios()}
+          alPublicar={alCambiar}
+        />
       )}
     </section>
   );

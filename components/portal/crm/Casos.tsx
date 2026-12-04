@@ -3,10 +3,12 @@ import { ArrowLeft, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { BUCKET_ASUNTOS } from '../asuntos';
+import { rutasDeVersiones } from '../editor/versiones';
 import { navegar } from '../navegacion';
-import { Aviso, Campo, Cifras, Encabezado, Enlace, Etiqueta, Pestanas, TituloSeccion, claseInput, type Cifra } from '../ui';
+import { Aviso, Bloque, Campo, Cifras, Encabezado, Enlace, Etiqueta, Pestanas, TituloSeccion, claseInput, type Cifra } from '../ui';
 import { useVistaPrevia } from '../vistaPrevia';
 import { dinero, fecha, hoyISO } from './tipos';
+import { simboloMoneda } from '../../../api/_lib/variables';
 import {
   AYUDA_SEMAFORO,
   CANALES_SUGERIDOS,
@@ -46,6 +48,10 @@ import {
   type ResultadoContracargo,
   type Semaforo,
 } from './reglasCasos';
+import { Selector, Fecha } from '../campos';
+import { claseBotonHero } from '../../Button';
+import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
 /**
  * Casos de conflicto del CRM. Registro de reclamos y pedidos de reembolso de
@@ -55,23 +61,24 @@ import {
  *   /portal/crm/casos?caso=<id>    abre ese caso para editarlo
  */
 
-const SELECT_CASO = '*, cliente:crm_clientes(id, nombre, codigo, moneda)';
+// Desde la 0038 el caso apunta dos veces al cliente (cliente_id y la clave con el negocio): se nombra cuál usar.
+const SELECT_CASO = '*, cliente:crm_clientes!crm_casos_cliente_org_fk(id, nombre, codigo, moneda)';
 
 const ESTILO_SEMAFORO: Record<Semaforo, string> = {
-  verde: 'text-bosque bg-[#E4E9E3]',
-  ambar: 'text-[#85621a] bg-[#f6ecd2]',
-  rojo: 'text-[#8a2b20] bg-[#f6e7e4]',
+  verde: 'text-bosque bg-bosque-suave',
+  ambar: 'text-aviso bg-aviso-suave',
+  rojo: 'text-peligro bg-peligro-suave',
 };
 
 const PUNTO_SEMAFORO: Record<Semaforo, string> = {
   verde: 'bg-bosque',
-  ambar: 'bg-[#85621a]',
-  rojo: 'bg-[#8a2b20]',
+  ambar: 'bg-aviso',
+  rojo: 'bg-peligro',
 };
 
-const claseEtiqueta = 'block text-[11px] font-medium uppercase tracking-[0.16em] text-piedra mb-2';
+const claseEtiqueta = 'block text-[12.5px] font-medium text-piedra mb-2';
 const claseSelectorEncabezado = 'h-12 pl-3.5 pr-10 bg-white border border-tinta font-medium text-[15px] focus:outline-none focus:ring-1 focus:ring-bosque';
-const filete = { borderTop: '1px solid rgba(27,31,27,0.15)' };
+const filete = { borderTop: '1px solid color-mix(in srgb, var(--color-tinta) 15%, transparent)' };
 
 type Filtro = 'abiertos' | 'cerrados' | 'todos';
 
@@ -95,7 +102,7 @@ const DEFINICIONES: [string, string][] = [
 const LIMITES = [10, 20, 30];
 
 export const EtiquetaSemaforo: React.FC<{ nivel: Semaforo }> = ({ nivel }) => (
-  <span className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium uppercase tracking-[0.12em] whitespace-nowrap ${ESTILO_SEMAFORO[nivel]}`}>
+  <span className={`inline-flex items-center gap-1.5 px-2.5 py-[3px] rounded-pastilla text-[12px] font-medium whitespace-nowrap ${ESTILO_SEMAFORO[nivel]}`}>
     <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-current" />
     {ROTULO_SEMAFORO[nivel]}
   </span>
@@ -217,9 +224,7 @@ export const CasosCliente: React.FC<{ clienteId: string; moneda: string; soloLec
   const enCurso = (casos ?? []).filter((c) => c.etapa !== 'cerrado');
 
   return (
-    <section>
-      <TituloSeccion
-        eyebrow="Conflictos"
+    <Bloque
         titulo="Casos de conflicto"
         acciones={
           soloLectura ? undefined : (
@@ -228,8 +233,8 @@ export const CasosCliente: React.FC<{ clienteId: string; moneda: string; soloLec
             </Button>
           )
         }
-      />
-      <div className="flex flex-col gap-5">
+      >
+      <div className="flex flex-col gap-4">
         {error && <Aviso tipo="error">{error}</Aviso>}
         {enCurso.some((c) => enLegales(c.etapa)) && (
           <Aviso tipo="error">
@@ -240,15 +245,13 @@ export const CasosCliente: React.FC<{ clienteId: string; moneda: string; soloLec
           <p className="eyebrow text-piedra">Cargando</p>
         ) : casos.length === 0 ? (
           !error && (
-            <p className="text-sm text-piedra max-w-[64ch]">
-              Sin casos registrados. Si el cliente plantea una disconformidad o pide un reembolso, abrí un caso para seguirlo con el protocolo de conflictos.
-            </p>
+            <p className="text-sm text-piedra">Sin casos. Si pide un reembolso o plantea una disconformidad, abrí uno.</p>
           )
         ) : (
           <TablaCasos casos={casos} hoy={hoyISO()} moneda={moneda} vacio="" alElegir={(c) => navegar(`/portal/crm/casos?caso=${c.id}`)} />
         )}
       </div>
-    </section>
+    </Bloque>
   );
 };
 
@@ -274,7 +277,6 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<Filtro>('abiertos');
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -361,7 +363,6 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
   function abrir(b: Borrador) {
     setBorrador(b);
     setError(null);
-    setOk(null);
     requestAnimationFrame(() => formulario.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
@@ -384,27 +385,28 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
     if (problema) return setError(problema);
     setGuardando(true);
     setError(null);
-    setOk(null);
     const datos = datosDe(borrador);
     const { error: err } = borrador.id ? await supabase.from('crm_casos').update(datos).eq('id', borrador.id) : await supabase.from('crm_casos').insert(datos);
     setGuardando(false);
     if (err) return setError(mensajeError(err));
-    setOk(borrador.id ? 'Caso actualizado.' : 'Caso registrado. Ya cuenta en los indicadores y tiene su asunto en Estado de asuntos.');
+    avisar(borrador.id ? 'Caso actualizado.' : 'Caso registrado. Ya cuenta en los indicadores y tiene su asunto en Estado de asuntos.');
     setBorrador(null);
     setVersion((n) => n + 1);
   }
 
   async function borrar() {
     if (!supabase || !borrador?.id) return;
-    if (!window.confirm('¿Eliminar este caso? Deja de contar en los indicadores, se elimina su asunto de Estado de asuntos y la baja queda en el historial del cliente.')) return;
+    if (!(await confirmar({ titulo: '¿Eliminar este caso?', detalle: 'Deja de contar en los indicadores, se elimina su asunto de Estado de asuntos y la baja queda en el historial del cliente.', accion: 'Eliminar el caso' }))) return;
     // Los archivos del asunto se leen antes, porque al borrar el caso la base borra el asunto y su lista.
     const { data: archivos } = borrador.asunto_id
       ? await supabase.from('asunto_archivos').select('ruta').eq('asunto_id', borrador.asunto_id)
       : { data: null };
+    const versiones = borrador.asunto_id ? await rutasDeVersiones('asunto_id', [borrador.asunto_id]) : [];
     const { error: err } = await supabase.from('crm_casos').delete().eq('id', borrador.id);
     if (err) return setError(mensajeError(err));
-    if (archivos?.length) await supabase.storage.from(BUCKET_ASUNTOS).remove(archivos.map((a) => a.ruta));
-    setOk('Caso eliminado, junto con su asunto.');
+    const rutas = [...new Set([...(archivos ?? []).map((a) => a.ruta as string), ...versiones])];
+    if (rutas.length) await supabase.storage.from(BUCKET_ASUNTOS).remove(rutas);
+    avisar('Caso eliminado, junto con su asunto.');
     setBorrador(null);
     setVersion((n) => n + 1);
   }
@@ -430,7 +432,7 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
               <span className="flex flex-col gap-1.5">
                 {ind.concesiones.map((x) => (
                   <span key={x.moneda}>
-                    <Unidad antes>{x.moneda}</Unidad>
+                    <Unidad antes>{simboloMoneda(x.moneda)}</Unidad>
                     {x.pct === null ? '·' : porcentaje(x.pct)}
                   </span>
                 ))}
@@ -521,10 +523,9 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
       />
 
       <div className="wrap py-10 desk:py-14 flex flex-col gap-14">
-        {(errorCarga || ok || (!borrador && error)) && (
+        {(errorCarga || (!borrador && error)) && (
           <div className="flex flex-col gap-3 -mb-6">
             {errorCarga && <Aviso tipo="error">{errorCarga}</Aviso>}
-            {ok && <Aviso tipo="ok">{ok}</Aviso>}
             {!borrador && error && <Aviso tipo="error">{error}</Aviso>}
           </div>
         )}
@@ -553,7 +554,7 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
             <fieldset disabled={soloLectura} className="flex flex-col gap-8 min-w-0">
               <div className="grid gap-5 tab:grid-cols-2 desk:grid-cols-3">
                 <Campo etiqueta="Cliente">
-                  <select required className={claseInput} value={borrador.cliente_id} onChange={(e) => cambiar({ cliente_id: e.target.value })}>
+                  <Selector required className={claseInput} value={borrador.cliente_id} onChange={(e) => cambiar({ cliente_id: e.target.value })}>
                     <option value="">Elegí</option>
                     {opciones.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -561,20 +562,20 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
                         {c.codigo ? ` · ${c.codigo}` : ''}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </Campo>
                 <Campo etiqueta="Apertura">
-                  <input type="date" required max={hoy} className={claseInput} value={borrador.abierto_en} onChange={(e) => cambiar({ abierto_en: e.target.value })} />
+                  <Fecha type="date" required max={hoy} className={claseInput} value={borrador.abierto_en} onChange={(e) => cambiar({ abierto_en: e.target.value })} />
                 </Campo>
                 <Campo etiqueta="Causa">
-                  <select required className={claseInput} value={borrador.causa} onChange={(e) => cambiar({ causa: e.target.value as Causa | '' })}>
+                  <Selector required className={claseInput} value={borrador.causa} onChange={(e) => cambiar({ causa: e.target.value as Causa | '' })}>
                     <option value="">Elegí</option>
                     {CAUSAS.map((k) => (
                       <option key={k} value={k}>
                         {ROTULO_CAUSA[k]}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </Campo>
                 <Campo etiqueta="Canal" ayuda="Por dónde llegó el reclamo.">
                   <input list="canales-caso" className={claseInput} value={borrador.canal} onChange={(e) => cambiar({ canal: e.target.value })} placeholder="WhatsApp, correo, tarjeta" />
@@ -595,13 +596,13 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
               <div className="grid gap-6 tab:grid-cols-2 pt-7" style={filete}>
                 <p className="tab:col-span-2 eyebrow text-piedra -mb-1">Gestión</p>
                 <Campo etiqueta="Etapa">
-                  <select className={claseInput} value={borrador.etapa} onChange={(e) => cambiarEtapa(e.target.value as Etapa)}>
+                  <Selector className={claseInput} value={borrador.etapa} onChange={(e) => cambiarEtapa(e.target.value as Etapa)}>
                     {ETAPAS.map((k) => (
                       <option key={k} value={k}>
                         {ROTULO_ETAPA[k]}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </Campo>
                 <div>
                   <span className={claseEtiqueta} id="caso-semaforo">
@@ -617,7 +618,7 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
                           aria-pressed={activo}
                           onClick={() => cambiar({ semaforo: s })}
                           className={`flex-1 h-12 px-3 -ml-px first:ml-0 inline-flex items-center justify-center gap-2 text-sm font-medium border transition-colors duration-150 ${
-                            activo ? `${ESTILO_SEMAFORO[s]} border-current relative z-10` : 'bg-white text-piedra border-[rgba(27,31,27,0.22)] hover:text-tinta'
+                            activo ? `${ESTILO_SEMAFORO[s]} border-current relative z-10` : 'bg-white text-piedra border-tinta/22 hover:text-tinta'
                           }`}
                         >
                           <span aria-hidden="true" className={`w-2 h-2 rounded-full ${PUNTO_SEMAFORO[s]}`} />
@@ -631,7 +632,7 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
                 <label className="flex items-start gap-2.5 text-sm">
                   <input
                     type="checkbox"
-                    className="w-4 h-4 mt-0.5 accent-[#173A2F]"
+                    className="w-4 h-4 mt-0.5 accent-bosque"
                     checked={borrador.derivado_legales || enLegales(borrador.etapa)}
                     disabled={enLegales(borrador.etapa)}
                     onChange={(e) => cambiar({ derivado_legales: e.target.checked })}
@@ -645,7 +646,7 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
                 </label>
                 <div className="flex flex-col gap-4">
                   <label className="flex items-start gap-2.5 text-sm">
-                    <input type="checkbox" className="w-4 h-4 mt-0.5 accent-[#173A2F]" checked={borrador.contracargo} onChange={(e) => cambiar({ contracargo: e.target.checked })} />
+                    <input type="checkbox" className="w-4 h-4 mt-0.5 accent-bosque" checked={borrador.contracargo} onChange={(e) => cambiar({ contracargo: e.target.checked })} />
                     <span>
                       Hubo contracargo
                       <span className="block text-xs text-piedra mt-0.5">Disputa del cliente ante la tarjeta o el banco.</span>
@@ -653,13 +654,13 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
                   </label>
                   {borrador.contracargo && (
                     <Campo etiqueta="Resultado del contracargo">
-                      <select className={claseInput} value={borrador.contracargo_resultado} onChange={(e) => cambiar({ contracargo_resultado: e.target.value as ResultadoContracargo })}>
+                      <Selector className={claseInput} value={borrador.contracargo_resultado} onChange={(e) => cambiar({ contracargo_resultado: e.target.value as ResultadoContracargo })}>
                         {RESULTADOS.map((k) => (
                           <option key={k} value={k}>
                             {ROTULO_RESULTADO[k]}
                           </option>
                         ))}
-                      </select>
+                      </Selector>
                     </Campo>
                   )}
                 </div>
@@ -668,21 +669,21 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
               <div className="grid gap-5 tab:grid-cols-3 pt-7" style={filete}>
                 <p className="tab:col-span-3 eyebrow text-piedra -mb-1">Resultado</p>
                 <Campo etiqueta="Decisión" ayuda="Obligatoria para cerrar el caso.">
-                  <select className={claseInput} value={borrador.decision} onChange={(e) => cambiar({ decision: e.target.value as Decision | '' })}>
+                  <Selector className={claseInput} value={borrador.decision} onChange={(e) => cambiar({ decision: e.target.value as Decision | '' })}>
                     <option value="">Sin decisión</option>
                     {DECISIONES.map((k) => (
                       <option key={k} value={k}>
                         {ROTULO_DECISION[k]}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </Campo>
                 <Campo etiqueta={`Monto concedido (${moneda})`} ayuda="Devoluciones, descuentos o bonificaciones acordadas.">
                   <input type="number" min="0" step="0.01" placeholder="0" className={claseInput} value={borrador.monto_concedido} onChange={(e) => cambiar({ monto_concedido: e.target.value })} />
                 </Campo>
                 {borrador.etapa === 'cerrado' ? (
                   <Campo etiqueta="Fecha de cierre">
-                    <input type="date" min={borrador.abierto_en} max={hoy} className={claseInput} value={borrador.cerrado_en} onChange={(e) => cambiar({ cerrado_en: e.target.value })} />
+                    <Fecha type="date" min={borrador.abierto_en} max={hoy} className={claseInput} value={borrador.cerrado_en} onChange={(e) => cambiar({ cerrado_en: e.target.value })} />
                   </Campo>
                 ) : (
                   <p className="text-xs text-piedra self-center leading-[1.5]">Para cerrar el caso pasalo a la etapa Cerrado y completá la decisión y la fecha de cierre.</p>
@@ -713,7 +714,7 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
                     <button
                       type="button"
                       onClick={borrar}
-                      className="ml-auto inline-flex items-center gap-2 h-[52px] px-4 text-sm font-medium text-[#8a2b20] transition-colors duration-150 hover:bg-[#f6e7e4]"
+                      className={`${claseBotonHero('peligro', 'lg')} ml-auto`}
                     >
                       <Trash2 size={16} aria-hidden="true" /> Eliminar caso
                     </button>
@@ -771,7 +772,7 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
                 href="/protocolo-conflictos"
                 target="_blank"
                 rel="noopener"
-                className="self-start inline-flex items-center gap-2 h-11 px-5 bg-marfil text-tinta text-sm font-medium transition-colors duration-150 hover:bg-white"
+                className={`${claseBotonHero('light', 'md')} self-start !bg-marfil !text-tinta hover:!bg-white`}
               >
                 Ver el protocolo de conflictos <ExternalLink size={15} aria-hidden="true" />
               </a>
@@ -786,8 +787,8 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
             acciones={
               <label className="flex items-center gap-2 text-sm text-piedra">
                 Mostrar
-                <select
-                  className="h-9 px-2 bg-white border border-[rgba(27,31,27,0.25)] text-sm text-tinta"
+                <Selector
+                  className="h-9 px-2 bg-white border border-tinta/25 text-sm text-tinta"
                   value={limite}
                   onChange={(e) => {
                     setLimite(Number(e.target.value));
@@ -799,7 +800,7 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
                       {n}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </label>
             }
           />

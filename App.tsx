@@ -1,23 +1,20 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
+// Archivo variable desde firmasvc.com, la misma del portal: pesos 100 a 900 y ancho 62 a 125.
+import '@fontsource-variable/archivo/wdth.css';
 import { Header } from './components/Header';
+import { PromoBanner } from './components/PromoBanner';
 import { Hero } from './components/Hero';
-import { Services } from './components/Services';
+import { Vitrina } from './components/home/Vitrina';
 import { Process } from './components/Process';
 import { Testimonials } from './components/Testimonials';
-import { Letter } from './components/Letter';
 import { Contact } from './components/Contact';
 import { Footer } from './components/Footer';
-import { WhatsAppButton } from './components/WhatsAppButton';
 import { PrivacyPolicy } from './components/PrivacyPolicy';
 import { TermsOfService } from './components/TermsOfService';
 import { RUTAS_MOTOR } from './components/protocolos/rutas';
+import { cargarFuentesWeb } from './lib/fuentesWeb';
 
-// El protocolo de llamadas se carga aparte para no sumar peso a la home.
-const ProtocoloLlamadas = lazy(() =>
-  import('./components/ProtocoloLlamadas').then((m) => ({ default: m.ProtocoloLlamadas })),
-);
-
-// El resto de los protocolos y su índice comparten un motor que también se carga aparte.
+// Los protocolos y su índice comparten un motor que se carga aparte para no sumar peso a la home.
 const PaginaProtocolo = lazy(() => import('./components/protocolos/PaginaProtocolo'));
 
 // Planes de abono, privados. Se comparten solo en llamadas de venta.
@@ -29,10 +26,19 @@ const PortalApp = lazy(() => import('./components/portal/PortalApp'));
 // Firma electrónica pública: quien firma y quien verifica no necesitan cuenta.
 const FirmarApp = lazy(() => import('./components/firma/FirmarApp'));
 const Verificar = lazy(() => import('./components/firma/Verificar'));
+const ConectarFathom = lazy(() => import('./components/portal/crm/ConectarFathom'));
+
+// Generadores de invoices y recibos, gratis y sin indexar: se comparten por enlace.
+const Herramienta = lazy(() => import('./components/comprobantes/Herramienta'));
 
 /** ruta viene solo del prerender del build (entry-server.tsx). En el navegador sale de la dirección. */
 function App({ ruta }: { ruta?: string }) {
   const path = (ruta ?? window.location.pathname).replace(/\/$/, '');
+
+  // El home, /landing y el portal usan la tipografía propia. El resto todavía pide Archivo y Bitter a Google.
+  useEffect(() => {
+    if (path !== '' && path !== '/landing' && path !== '/portal' && !path.startsWith('/portal/')) cargarFuentesWeb();
+  }, [path]);
   if (path === '/privacidad' || path === '/privacy') {
     return <PrivacyPolicy />;
   }
@@ -53,6 +59,13 @@ function App({ ruta }: { ruta?: string }) {
       </Suspense>
     );
   }
+  if (path.startsWith('/conectar-fathom/')) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-marfil" />}>
+        <ConectarFathom enlace={decodeURIComponent(path.slice('/conectar-fathom/'.length))} />
+      </Suspense>
+    );
+  }
   if (path === '/verificar' || path.startsWith('/verificar/')) {
     return (
       <Suspense fallback={<div className="min-h-screen bg-marfil" />}>
@@ -60,10 +73,10 @@ function App({ ruta }: { ruta?: string }) {
       </Suspense>
     );
   }
-  if (path === '/protocolo-llamadas') {
+  if (path === '/herramientas/invoice' || path === '/herramientas/recibo') {
     return (
       <Suspense fallback={<div className="min-h-screen bg-marfil" />}>
-        <ProtocoloLlamadas />
+        <Herramienta tipo={path === '/herramientas/invoice' ? 'invoice' : 'recibo'} />
       </Suspense>
     );
   }
@@ -82,19 +95,35 @@ function App({ ruta }: { ruta?: string }) {
     );
   }
 
+  // Landing para campañas: el home resumido, sin navegación, sin Servicios y sin la carta.
+  if (path === '/landing') {
+    return (
+      <div className="landing landing-corta min-h-screen bg-marfil">
+        <PromoBanner fijo />
+        <main>
+          <Hero deLanding />
+          <Testimonials />
+          <Process />
+          <Contact />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-marfil">
+    <div className="landing min-h-screen bg-marfil">
       <Header />
+      {/* Promo con fecha de cierre, entre el header y el hero. Se oculta sola cuando vence. */}
+      <PromoBanner />
       <main>
         <Hero />
-        <Services />
+        <Vitrina />
         <Process />
         <Testimonials />
-        <Letter />
         <Contact />
       </main>
       <Footer />
-      <WhatsAppButton />
     </div>
   );
 }

@@ -118,12 +118,7 @@ export function secciones(f: Ficha): Seccion[] {
         {
           tipo: 'parrafo',
           texto:
-            'Este protocolo ordena cómo {empresa} incorpora, coordina, mide, paga y cierra la relación con su equipo de {roles}. Los datos del negocio se completan una vez en la ficha y se actualizan solos en todos los textos, mensajes y herramientas.',
-        },
-        {
-          tipo: 'parrafo',
-          texto:
-            'El punto central es que la gestión de todos los días no contradiga el encuadre del contrato. Muchos negocios trabajan con closers, setters y acompañantes independientes que facturan, y la forma de coordinar, de dar feedback y de pagar puede generar, sin que nadie lo busque, indicios de una relación laboral. Por eso los textos se adaptan a la modalidad cargada en la ficha, que hoy es {modalidadTexto}.',
+            'Cómo {empresa} incorpora, coordina, mide, paga y cierra la relación con su equipo de {roles}, sin que la gestión de todos los días contradiga el contrato. Coordinar, dar feedback o pagar de cierta forma puede generar indicios de una relación laboral sin que nadie lo busque. Por eso los textos se adaptan a la modalidad de la ficha, que hoy es {modalidadTexto}.',
         },
         { tipo: 'leyenda' },
         {
@@ -139,7 +134,7 @@ export function secciones(f: Ficha): Seccion[] {
         {
           tipo: 'aclaracion',
           texto:
-            'El encuadre laboral de cada persona depende de los hechos de su caso y se analiza con el abogado. Este protocolo evita generar indicios de dependencia por descuido, pero no vuelve independiente una relación que en los hechos no lo es. Lo laboral o impositivo complejo se consulta con el abogado o con el contador antes de actuar.',
+            'Este protocolo evita generar indicios de dependencia por descuido, pero no vuelve independiente una relación que en los hechos no lo es. El encuadre de cada persona se analiza con el abogado, y lo impositivo con el contador.',
         },
       ],
     },
@@ -186,43 +181,49 @@ export function secciones(f: Ficha): Seccion[] {
             },
           ],
         },
-        { tipo: 'subtitulo', texto: 'Cómo se ve en la práctica' },
         {
-          tipo: 'tarjetas',
-          items: [
-            ind
-              ? {
-                  titulo: 'Resultados, no horas',
-                  texto: 'Un closer independiente no aparece conectado a la mañana. No se le pregunta dónde estaba. Se mira si cumplió lo acordado y se coordina lo que viene.',
-                  cita: '[[Nombre]], para esta semana hay [[cantidad]] agendas disponibles. Contame qué franjas vas a abrir y el setter las carga en {crm}.',
-                }
-              : {
-                  titulo: 'Resultados, no horas',
-                  texto: 'Una integrante cumple su jornada pero sus llamadas no convierten. La conversación no es sobre horas sino sobre resultados.',
-                  cita: '[[Nombre]], tu jornada está bien organizada. Quiero que miremos juntos tus resultados del mes y veamos qué ajustar en las llamadas.',
-                },
+          tipo: 'plegable',
+          titulo: 'Cómo se ve en la práctica',
+          bajada: 'Un ejemplo por principio',
+          bloques: [
             {
-              titulo: 'Lo que se acuerda se escribe',
-              texto: 'En una llamada se acordó un cambio en el porcentaje de comisión. Antes de terminar el día sale este mensaje.',
-              cita: 'Como hablamos recién, te confirmo que desde el [[fecha]] tu comisión pasa a ser del [[porcentaje]] sobre las ventas cobradas desde esa fecha. Si estás de acuerdo, respondé este mensaje y lo dejamos firmado como adenda.',
-            },
-            {
-              titulo: 'El acceso es prestado',
-              texto: 'Un setter pide exportar la base de prospectos para trabajar desde su teléfono.',
-              cita: 'Por seguridad, los datos de clientes no salen de {crm}. Decime qué necesitás y lo resolvemos dentro del sistema.',
-            },
-            ind
-              ? {
-                  titulo: 'Práctica y contrato',
-                  texto:
-                    'Un líder quiere descontarle a un colaborador independiente la reunión a la que faltó. La respuesta correcta frena la práctica y la reemplaza por lo que sí prevé el contrato.',
-                  cita: 'Con independientes no hay descuentos por ausencias. Pasale el resumen escrito y, si el resultado del mes no llega, lo vemos en la revisión de objetivos.',
-                }
-              : {
-                  titulo: 'Práctica y contrato',
-                  texto: 'Un líder quiere descontarle a un empleado una llegada tarde. La ley laboral no permite multas y las sanciones siguen sus propias reglas.',
-                  cita: 'No se descuenta. Si la demora se repite, hablalo con dirección y se evalúa con el abogado qué corresponde.',
+              tipo: 'tarjetas',
+              items: [
+                ind
+                  ? {
+                      titulo: 'Resultados, no horas',
+                      texto: 'Un closer independiente no aparece conectado a la mañana. No se le pregunta dónde estaba. Se mira si cumplió lo acordado y se coordina lo que viene.',
+                      cita: '[[Nombre]], para esta semana hay [[cantidad]] agendas disponibles. Contame qué franjas vas a abrir y el setter las carga en {crm}.',
+                    }
+                  : {
+                      titulo: 'Resultados, no horas',
+                      texto: 'Una integrante cumple su jornada pero sus llamadas no convierten. La conversación no es sobre horas sino sobre resultados.',
+                      cita: '[[Nombre]], tu jornada está bien organizada. Quiero que miremos juntos tus resultados del mes y veamos qué ajustar en las llamadas.',
+                    },
+                {
+                  titulo: 'Lo que se acuerda se escribe',
+                  texto: 'En una llamada se acordó un cambio en el porcentaje de comisión. Antes de terminar el día sale este mensaje.',
+                  cita: 'Como hablamos recién, te confirmo que desde el [[fecha]] tu comisión pasa a ser del [[porcentaje]] sobre las ventas cobradas desde esa fecha. Si estás de acuerdo, respondé este mensaje y lo dejamos firmado como adenda.',
                 },
+                {
+                  titulo: 'El acceso es prestado',
+                  texto: 'Un setter pide exportar la base de prospectos para trabajar desde su teléfono.',
+                  cita: 'Por seguridad, los datos de clientes no salen de {crm}. Decime qué necesitás y lo resolvemos dentro del sistema.',
+                },
+                ind
+                  ? {
+                      titulo: 'Práctica y contrato',
+                      texto:
+                        'Un líder quiere descontarle a un colaborador independiente la reunión a la que faltó. La respuesta correcta frena la práctica y la reemplaza por lo que sí prevé el contrato.',
+                      cita: 'Con independientes no hay descuentos por ausencias. Pasale el resumen escrito y, si el resultado del mes no llega, lo vemos en la revisión de objetivos.',
+                    }
+                  : {
+                      titulo: 'Práctica y contrato',
+                      texto: 'Un líder quiere descontarle a un empleado una llegada tarde. La ley laboral no permite multas y las sanciones siguen sus propias reglas.',
+                      cita: 'No se descuenta. Si la demora se repite, hablalo con dirección y se evalúa con el abogado qué corresponde.',
+                    },
+              ],
+            },
           ],
         },
       ],
@@ -231,7 +232,7 @@ export function secciones(f: Ficha): Seccion[] {
       id: 'ciclo',
       titulo: 'El ciclo del colaborador en seis etapas',
       corto: 'Seis etapas',
-      intro: 'Cada etapa tiene responsable, plazo y objetivo. Lo que pasa en cada una queda registrado en el legajo de la persona.',
+      intro: 'Lo que pasa en cada etapa queda registrado en el legajo de la persona.',
       bloques: [
         {
           tipo: 'etapas',
@@ -240,12 +241,11 @@ export function secciones(f: Ficha): Seccion[] {
               titulo: 'Incorporación',
               cuando: 'Responsables dirección y administración · Antes del primer día',
               datos: [
-                { rotulo: 'Objetivo', texto: 'Que la persona empiece con contrato firmado, accesos mínimos y reglas claras.' },
                 {
                   rotulo: 'Qué tiene que pasar',
                   texto: `Contrato firmado antes de empezar, ${
                     mod === 'IND' ? 'constancia fiscal del colaborador' : mod === 'DEP' ? 'alta laboral antes del inicio' : 'constancia fiscal o alta laboral según la modalidad'
-                  }, usuarios personales en {crm}, {gestor} y {canal}, mensaje de bienvenida con las reglas de trabajo y una primera {unoauno} con los objetivos del período por escrito.${
+                  }, usuarios personales en {crm}, {gestor} y {canal}, mensaje de bienvenida con las reglas de trabajo y una primera {unoauno} con las metas del período por escrito.${
                     ind ? ' Con independientes se completa además el semáforo de independencia inicial.' : ''
                   }`,
                 },
@@ -259,7 +259,7 @@ export function secciones(f: Ficha): Seccion[] {
                         : 'Te sumás al equipo. Acá tenés tu contrato y las reglas de trabajo que corresponden a tu modalidad.',
                   estilo: 'frase',
                 },
-                { rotulo: 'Error típico', texto: 'Empezar a trabajar con la promesa de firmar después, o compartir usuarios genéricos entre varias personas.', estilo: 'error' },
+                { rotulo: 'Error típico', texto: 'Empezar con la promesa de firmar después, o compartir usuarios genéricos.', estilo: 'error' },
               ],
             },
             {
@@ -296,25 +296,21 @@ export function secciones(f: Ficha): Seccion[] {
               titulo: 'Medición',
               cuando: 'Responsable dirección · Primera semana de cada mes',
               datos: [
-                { rotulo: 'Objetivo', texto: 'Mirar resultados con los mismos indicadores para todos los que cumplen el mismo rol.' },
                 {
                   rotulo: 'Qué tiene que pasar',
-                  texto:
-                    'Tablero por rol con datos de {crm} y de administración. Cada resultado se compara con lo acordado y con la propia evolución, nunca con horas conectadas. Cada persona ve sus números antes de la revisión.',
+                  texto: 'Mismos indicadores para todos los del mismo rol, con datos de {crm}. Se compara con lo acordado y con la propia evolución, nunca con horas conectadas. Cada persona ve sus números antes.',
                 },
                 { rotulo: 'Frase ancla', texto: 'Estos son tus números del mes según {crm}. Revisalos y marcame cualquier dato que no te cierre.', estilo: 'frase' },
-                { rotulo: 'Error típico', texto: 'Medir actividad, como mensajes enviados u horas en línea, en lugar de resultados.', estilo: 'error' },
+                { rotulo: 'Error típico', texto: 'Medir actividad, como horas en línea, en lugar de resultados.', estilo: 'error' },
               ],
             },
             {
               titulo: 'Feedback y desarrollo',
               cuando: 'Responsable dirección · {UnoAUno} {cadaUnoAUno}',
               datos: [
-                { rotulo: 'Objetivo', texto: 'Mejorar conductas concretas con devoluciones oportunas y por escrito.' },
                 {
                   rotulo: 'Qué tiene que pasar',
-                  texto:
-                    'Feedback con el modelo situación, conducta e impacto, primero en privado y después por escrito. Si el resultado no llega, se abre {revision}, por escrito, con plazo y apoyo concreto.',
+                  texto: 'Situación, conducta e impacto, primero en privado y después por escrito. Si el resultado no llega, se abre {revision} por escrito, con plazo y apoyo.',
                 },
                 { rotulo: 'Frase ancla', texto: 'En la llamada del [[día]] pasó [[conducta]] y eso generó [[impacto]]. ¿Cómo lo encaramos la próxima vez?', estilo: 'frase' },
                 { rotulo: 'Error típico', texto: 'Hablar de la persona y no de la conducta, o dar el feedback en público en {canal}.', estilo: 'error' },
@@ -324,46 +320,50 @@ export function secciones(f: Ficha): Seccion[] {
               titulo: 'Comisiones',
               cuando: 'Responsable administración · Liquidación {liquidacion}',
               datos: [
-                { rotulo: 'Objetivo', texto: 'Pagar lo que corresponde, a tiempo y con detalle.' },
                 { rotulo: 'Qué tiene que pasar', texto: queComisiones },
                 { rotulo: 'Frase ancla', texto: 'Te enviamos la liquidación de [[período]] con el detalle por venta. Si ves una diferencia, avisanos antes del [[fecha]].', estilo: 'frase' },
-                { rotulo: 'Error típico', texto: 'Descontar por fuera del contrato, retener un pago como presión o liquidar sin detalle.', estilo: 'error' },
+                { rotulo: 'Error típico', texto: 'Descontar fuera del contrato o retener un pago como presión.', estilo: 'error' },
               ],
             },
             {
               titulo: 'Salida ordenada',
               cuando: 'Responsables dirección y administración · Del aviso al último día',
               datos: [
-                { rotulo: 'Objetivo', texto: 'Terminar según lo pactado, sin dejar clientes ni accesos sueltos.' },
                 {
                   rotulo: 'Qué tiene que pasar',
-                  texto: `Aviso escrito según el contrato y su preaviso, traspaso de clientes y pendientes, liquidación final, devolución de materiales y de datos, y baja de accesos el último día.${
+                  texto: `Aviso escrito con el preaviso del contrato, traspaso de clientes, liquidación final, devolución de materiales y datos, y baja de accesos el último día.${
                     dep ? ' La desvinculación de un empleado se define antes con el abogado.' : ''
                   }`,
                 },
                 { rotulo: 'Frase ancla', texto: 'Coordinemos el traspaso para que ningún cliente quede sin respuesta. Te confirmo todo por escrito.', estilo: 'frase' },
-                { rotulo: 'Error típico', texto: 'Cortar accesos sin aviso, retener pagos hasta que devuelva materiales o comentar la salida en el grupo del equipo.', estilo: 'error' },
+                { rotulo: 'Error típico', texto: 'Cortar accesos sin aviso o retener pagos hasta que devuelva materiales.', estilo: 'error' },
               ],
             },
           ],
         },
-        { tipo: 'subtitulo', texto: 'Lo que cambia según la modalidad' },
         {
-          tipo: 'tabla',
-          aria: 'Diferencias de gestión según la modalidad',
-          columnas: [
-            { rotulo: 'Tema', ancho: '0.8fr', estilo: 'fuerte' },
-            { rotulo: 'Con independientes', ancho: '1.2fr' },
-            { rotulo: 'En relación de dependencia', ancho: '1.2fr' },
-          ],
-          filas: [
-            ['Reunión semanal', 'Reunión de coordinación. Se ofrece, se resume por escrito y la ausencia no tiene consecuencias.', 'Reunión de equipo dentro de la jornada. La asistencia forma parte del trabajo.'],
-            ['Seguimiento individual', 'Revisión de objetivos del contrato, con resultados y no con horas.', 'Reunión uno a uno sobre desempeño, desarrollo y bienestar.'],
-            ['Bajo rendimiento', 'Revisión de objetivos y, si sigue, lo que prevé el contrato.', 'Plan de mejora con apoyo y plazos. Las sanciones siguen la ley laboral.'],
-            ['Ausencias', 'Aviso de disponibilidad para reasignar agendas.', 'Licencias y permisos según la ley y el reglamento.'],
-            ['Pago', 'Honorarios contra factura, con detalle por venta.', 'Remuneración con recibo de sueldo, comisiones incluidas.'],
-            ['Herramientas', 'Usuario personal para prestar el servicio y medios propios del colaborador.', 'Herramientas provistas por el empleador.'],
-            ['Salida', 'Finalización según el contrato y su preaviso.', 'Desvinculación definida antes con el abogado.'],
+          tipo: 'plegable',
+          titulo: 'Lo que cambia según la modalidad',
+          bajada: 'Independientes y en relación de dependencia',
+          bloques: [
+            {
+              tipo: 'tabla',
+              aria: 'Diferencias de gestión según la modalidad',
+              columnas: [
+                { rotulo: 'Tema', ancho: '0.8fr', estilo: 'fuerte' },
+                { rotulo: 'Con independientes', ancho: '1.2fr' },
+                { rotulo: 'En relación de dependencia', ancho: '1.2fr' },
+              ],
+              filas: [
+                ['Reunión semanal', 'Reunión de coordinación. Se ofrece, se resume por escrito y la ausencia no tiene consecuencias.', 'Reunión de equipo dentro de la jornada. La asistencia forma parte del trabajo.'],
+                ['Seguimiento individual', 'Revisión de objetivos del contrato, con resultados y no con horas.', 'Reunión uno a uno sobre desempeño, desarrollo y bienestar.'],
+                ['Bajo rendimiento', 'Revisión de objetivos y, si sigue, lo que prevé el contrato.', 'Plan de mejora con apoyo y plazos. Las sanciones siguen la ley laboral.'],
+                ['Ausencias', 'Aviso de disponibilidad para reasignar agendas.', 'Licencias y permisos según la ley y el reglamento.'],
+                ['Pago', 'Honorarios contra factura, con detalle por venta.', 'Remuneración con recibo de sueldo, comisiones incluidas.'],
+                ['Herramientas', 'Usuario personal para prestar el servicio y medios propios del colaborador.', 'Herramientas provistas por el empleador.'],
+                ['Salida', 'Finalización según el contrato y su preaviso.', 'Desvinculación definida antes con el abogado.'],
+              ],
+            },
           ],
         },
         {
@@ -423,30 +423,36 @@ export function secciones(f: Ficha): Seccion[] {
             },
           ],
         },
-        { tipo: 'subtitulo', texto: 'Qué hacer con cada señal' },
         {
-          tipo: 'tarjetas',
-          items: [
+          tipo: 'plegable',
+          titulo: 'Qué hacer con cada señal',
+          bajada: 'Cómo corregir las señales más comunes',
+          bloques: [
             {
-              titulo: 'Cómo corregir las señales más comunes',
-              leads: [
-                { lead: 'Horario.', texto: 'Reemplazalo por franjas que ofrece el colaborador y por objetivos de resultado.' },
-                { lead: 'Sanciones y descuentos.', texto: 'Eliminalos. Si hay incumplimiento, se aplica lo que prevé el contrato.' },
-                { lead: 'Permisos.', texto: 'Pasá a avisos de disponibilidad con una anticipación razonable.' },
-                { lead: 'Factura.', texto: 'Sin factura no se paga. Se pide antes de cada pago.' },
-                { lead: 'Jefatura.', texto: 'Un referente de coordinación en lugar de un jefe, fuera del organigrama de empleados.' },
-                { lead: 'Exclusividad.', texto: 'Limitala a lo necesario, como confidencialidad y no captación de clientes.' },
-              ],
-            },
-            {
-              titulo: 'Lo que no es señal de dependencia',
-              check: true,
-              lista: [
-                'Pedir resultados medibles y estándares de calidad.',
-                'Exigir las reglas legales de comunicación con clientes.',
-                'Coordinar agendas y prioridades del servicio.',
-                'Dar acceso a {crm} para cargar las ventas del servicio.',
-                'Pactar confidencialidad, cuidado de datos y no captación.',
+              tipo: 'tarjetas',
+              items: [
+                {
+                  titulo: 'Cómo corregir las señales más comunes',
+                  leads: [
+                    { lead: 'Horario.', texto: 'Reemplazalo por franjas que ofrece el colaborador y por objetivos de resultado.' },
+                    { lead: 'Sanciones y descuentos.', texto: 'Eliminalos. Si hay incumplimiento, se aplica lo que prevé el contrato.' },
+                    { lead: 'Permisos.', texto: 'Pasá a avisos de disponibilidad con una anticipación razonable.' },
+                    { lead: 'Factura.', texto: 'Sin factura no se paga. Se pide antes de cada pago.' },
+                    { lead: 'Jefatura.', texto: 'Un referente de coordinación en lugar de un jefe, fuera del organigrama de empleados.' },
+                    { lead: 'Exclusividad.', texto: 'Limitala a lo necesario, como confidencialidad y no captación de clientes.' },
+                  ],
+                },
+                {
+                  titulo: 'Lo que no es señal de dependencia',
+                  check: true,
+                  lista: [
+                    'Pedir resultados medibles y estándares de calidad.',
+                    'Exigir las reglas legales de comunicación con clientes.',
+                    'Coordinar agendas y prioridades del servicio.',
+                    'Dar acceso a {crm} para cargar las ventas del servicio.',
+                    'Pactar confidencialidad, cuidado de datos y no captación.',
+                  ],
+                },
               ],
             },
           ],
@@ -518,59 +524,66 @@ export function secciones(f: Ficha): Seccion[] {
           nota: 'Simulación orientativa. Lo que manda es el contrato de cada persona. El tratamiento impositivo del recupero, por ejemplo si corresponde una nota de crédito, lo define el contador.',
         },
         {
-          tipo: 'tarjetas',
-          items: [
+          tipo: 'plegable',
+          titulo: 'Reglas de la liquidación y del recupero',
+          bajada: 'Para profundizar',
+          bloques: [
             {
-              titulo: 'Reglas de la liquidación',
-              check: true,
-              lista: [
-                ind ? 'La base es lo cobrado, no lo vendido.' : 'La base sigue la política de comisiones y la ley laboral.',
-                'Cada liquidación lleva detalle por venta, con fecha, cliente y monto.',
-                'Se envía por escrito desde {correoAdmin}, {liquidacion}.',
-                'La persona revisa el detalle antes de facturar o de cobrar y puede objetarlo por escrito.',
-                'Ningún pago se retiene como forma de presión.',
-                'Los cambios de porcentaje van por adenda firmada y rigen hacia adelante.',
+              tipo: 'tarjetas',
+              items: [
+                {
+                  titulo: 'Reglas de la liquidación',
+                  check: true,
+                  lista: [
+                    ind ? 'La base es lo cobrado, no lo vendido.' : 'La base sigue la política de comisiones y la ley laboral.',
+                    'Cada liquidación lleva detalle por venta, con fecha, cliente y monto.',
+                    'Se envía por escrito desde {correoAdmin}, {liquidacion}.',
+                    'La persona revisa el detalle antes de facturar o de cobrar y puede objetarlo por escrito.',
+                    'Ningún pago se retiene como forma de presión.',
+                    'Los cambios de porcentaje van por adenda firmada y rigen hacia adelante.',
+                  ],
+                },
+                ...(conRecupero
+                  ? [
+                      {
+                        titulo: 'Cómo funciona el recupero pactado',
+                        numerada: true,
+                        lista: [
+                          'Solo alcanza ventas propias con reembolso o contracargo dentro de los {ventana} siguientes al cobro.',
+                          'Se recupera la comisión de esa venta y nunca más que eso.',
+                          'Se avisa por escrito, con el comprobante, antes de compensar.',
+                          'Se compensa contra comisiones futuras y no contra otros pagos.',
+                          'Si la relación termina con saldo pendiente, se pide por escrito y, si no se paga, decide legales.',
+                        ],
+                      },
+                    ]
+                  : ind
+                    ? [
+                        {
+                          titulo: 'Antes de activar el recupero',
+                          numerada: true,
+                          lista: [
+                            'Tiene que estar en el contrato de forma expresa, con ventana fija y base de cálculo.',
+                            'Rige solo para ventas posteriores a la firma de la cláusula.',
+                            'Se revisa con el abogado y con el contador antes de aplicarlo.',
+                          ],
+                        },
+                      ]
+                    : []),
+                ...(dep
+                  ? [
+                      {
+                        titulo: 'Con personal en relación de dependencia',
+                        lista: [
+                          'La comisión es remuneración y se liquida con el recibo de sueldo.',
+                          'Se rige por la política escrita de comisiones y por {normaLaboral}.',
+                          'No se descuentan reembolsos ni contracargos sin revisión legal previa ({normaComision}).',
+                        ],
+                      },
+                    ]
+                  : []),
               ],
             },
-            ...(conRecupero
-              ? [
-                  {
-                    titulo: 'Cómo funciona el recupero pactado',
-                    numerada: true,
-                    lista: [
-                      'Solo alcanza ventas propias con reembolso o contracargo dentro de los {ventana} siguientes al cobro.',
-                      'Se recupera la comisión de esa venta y nunca más que eso.',
-                      'Se avisa por escrito, con el comprobante, antes de compensar.',
-                      'Se compensa contra comisiones futuras y no contra otros pagos.',
-                      'Si la relación termina con saldo pendiente, se pide por escrito y, si no se paga, decide legales.',
-                    ],
-                  },
-                ]
-              : ind
-                ? [
-                    {
-                      titulo: 'Antes de activar el recupero',
-                      numerada: true,
-                      lista: [
-                        'Tiene que estar en el contrato de forma expresa, con ventana fija y base de cálculo.',
-                        'Rige solo para ventas posteriores a la firma de la cláusula.',
-                        'Se revisa con el abogado y con el contador antes de aplicarlo.',
-                      ],
-                    },
-                  ]
-                : []),
-            ...(dep
-              ? [
-                  {
-                    titulo: 'Con personal en relación de dependencia',
-                    lista: [
-                      'La comisión es remuneración y se liquida con el recibo de sueldo.',
-                      'Se rige por la política escrita de comisiones y por {normaLaboral}.',
-                      'No se descuentan reembolsos ni contracargos sin revisión legal previa ({normaComision}).',
-                    ],
-                  },
-                ]
-              : []),
           ],
         },
         {
@@ -586,12 +599,19 @@ export function secciones(f: Ficha): Seccion[] {
       intro: 'Quién hace cada tarea y con qué ritmo se encuentra el equipo. Cada fila tiene una sola A, que es quien decide y responde.',
       bloques: [
         {
-          tipo: 'tips',
-          items: [
-            { titulo: 'R · Responsable', texto: 'Hace la tarea. Puede haber más de una persona.' },
-            { titulo: 'A · Aprueba', texto: 'Decide y responde por el resultado. Hay una sola por tarea.' },
-            { titulo: 'C · Consultado', texto: 'Aporta antes de decidir. Su opinión se pide, no se supone.' },
-            { titulo: 'I · Informado', texto: 'Se entera del resultado, por escrito y a tiempo.' },
+          tipo: 'plegable',
+          titulo: 'Cómo se lee la matriz',
+          bajada: 'Responsable, aprueba, consultado e informado',
+          bloques: [
+            {
+              tipo: 'tips',
+              items: [
+                { titulo: 'R · Responsable', texto: 'Hace la tarea. Puede haber más de una persona.' },
+                { titulo: 'A · Aprueba', texto: 'Decide y responde por el resultado. Hay una sola por tarea.' },
+                { titulo: 'C · Consultado', texto: 'Aporta antes de decidir. Su opinión se pide, no se supone.' },
+                { titulo: 'I · Informado', texto: 'Se entera del resultado, por escrito y a tiempo.' },
+              ],
+            },
           ],
         },
         {
@@ -875,100 +895,107 @@ export function secciones(f: Ficha): Seccion[] {
       corto: 'Tablero',
       intro: 'Se mide por rol y por equipo, una vez por mes, con datos de {crm} y de administración. Cada persona ve sus números antes de la revisión.',
       bloques: [
-        { tipo: 'subtitulo', texto: 'Por rol' },
         {
-          tipo: 'kpis',
-          items: [
+          tipo: 'plegable',
+          titulo: 'Cómo se calcula cada indicador',
+          bajada: 'Por rol y del equipo',
+          bloques: [
+            { tipo: 'subtitulo', texto: 'Por rol' },
             {
-              nombre: 'Agendas calificadas · setter',
-              formula: 'Agendas que cumplen los criterios de calificación, dividido agendas generadas, por cien.',
-              lectura: 'Mide la calidad del trabajo del setter. Las agendas sin calificar consumen tiempo de los closers.',
-              meta: 'Subir mes a mes',
-              frecuencia: 'Mensual',
-              fuente: '{crm}',
+              tipo: 'kpis',
+              items: [
+                {
+                  nombre: 'Agendas calificadas · setter',
+                  formula: 'Agendas que cumplen los criterios de calificación, dividido agendas generadas, por cien.',
+                  lectura: 'Mide la calidad del trabajo del setter. Las agendas sin calificar consumen tiempo de los closers.',
+                  meta: 'Subir mes a mes',
+                  frecuencia: 'Mensual',
+                  fuente: '{crm}',
+                },
+                {
+                  nombre: 'Asistencia a llamadas · setter',
+                  formula: 'Llamadas realizadas, dividido llamadas agendadas, por cien.',
+                  lectura: 'Si baja, revisá la calificación y la confirmación previa de cada agenda.',
+                  meta: 'Subir mes a mes',
+                  frecuencia: 'Mensual',
+                  fuente: '{crm}',
+                },
+                {
+                  nombre: 'Tasa de cierre · closer',
+                  formula: 'Ventas, dividido llamadas realizadas, por cien.',
+                  lectura: 'Se lee junto con los reembolsos. Un cierre alto con reembolsos altos indica promesas de más.',
+                  meta: 'Estable o en alza, con reembolsos en baja',
+                  frecuencia: 'Mensual',
+                  fuente: '{crm}',
+                },
+                {
+                  nombre: 'Cobro efectivo · closer',
+                  formula: 'Monto cobrado, dividido monto vendido, por cien.',
+                  lectura: 'La venta que no se cobra no existe y es la base de la comisión.',
+                  meta: 'Subir mes a mes',
+                  frecuencia: 'Mensual',
+                  fuente: 'Administración',
+                },
+                {
+                  nombre: 'Reembolsos de sus ventas · closer',
+                  formula: 'Monto reembolsado o en contracargo, dividido monto cobrado, por cien.',
+                  lectura: 'Mide la calidad de la venta. Se cruza con el protocolo de llamadas y con el de conflictos.',
+                  meta: 'Bajar mes a mes',
+                  frecuencia: 'Mensual',
+                  fuente: 'Administración',
+                },
+                {
+                  nombre: 'Hitos cumplidos · acompañamiento',
+                  formula: 'Hitos confirmados por escrito en plazo, dividido hitos previstos, por cien.',
+                  lectura: 'Mide la prestación real y construye la prueba frente a reclamos.',
+                  meta: 'Subir mes a mes',
+                  frecuencia: 'Mensual',
+                  fuente: '{gestor}',
+                },
+              ],
             },
+            { tipo: 'subtitulo', texto: 'Del equipo' },
             {
-              nombre: 'Asistencia a llamadas · setter',
-              formula: 'Llamadas realizadas, dividido llamadas agendadas, por cien.',
-              lectura: 'Si baja, revisá la calificación y la confirmación previa de cada agenda.',
-              meta: 'Subir mes a mes',
-              frecuencia: 'Mensual',
-              fuente: '{crm}',
+              tipo: 'kpis',
+              items: [
+                {
+                  nombre: 'Rotación',
+                  formula: 'Salidas del período, dividido promedio de integrantes, por cien.',
+                  lectura: 'Separá las salidas por decisión propia de las decididas por la empresa. Cada salida tiene su causa registrada.',
+                  meta: 'Bajar o mantener',
+                  frecuencia: 'Trimestral',
+                  fuente: 'Legajos',
+                },
+                {
+                  nombre: 'Tiempo hasta la productividad',
+                  formula: 'Días entre el ingreso y [[el primer hito acordado, por ejemplo la primera venta cobrada]].',
+                  lectura: 'Mide la calidad de la incorporación y de los materiales.',
+                  meta: 'Bajar trimestre a trimestre',
+                  frecuencia: 'Por ingreso',
+                  fuente: '{crm}',
+                },
+                {
+                  nombre: 'Liquidaciones sin diferencias',
+                  formula: 'Liquidaciones sin reclamo, dividido liquidaciones enviadas, por cien.',
+                  lectura: 'Mide la claridad de las reglas de comisión.',
+                  meta: 'Subir mes a mes',
+                  frecuencia: 'Mensual',
+                  fuente: 'Administración',
+                },
+                ...(ind
+                  ? [
+                      {
+                        nombre: 'Encuadre en verde',
+                        formula: 'Independientes con el semáforo en verde, dividido total de independientes, por cien.',
+                        lectura: 'Es el indicador legal del tablero. Cada ámbar o rojo tiene un plan con fecha.',
+                        meta: 'Todos en verde',
+                        frecuencia: 'Trimestral',
+                        fuente: 'Semáforo de independencia',
+                      },
+                    ]
+                  : []),
+              ],
             },
-            {
-              nombre: 'Tasa de cierre · closer',
-              formula: 'Ventas, dividido llamadas realizadas, por cien.',
-              lectura: 'Se lee junto con los reembolsos. Un cierre alto con reembolsos altos indica promesas de más.',
-              meta: 'Estable o en alza, con reembolsos en baja',
-              frecuencia: 'Mensual',
-              fuente: '{crm}',
-            },
-            {
-              nombre: 'Cobro efectivo · closer',
-              formula: 'Monto cobrado, dividido monto vendido, por cien.',
-              lectura: 'La venta que no se cobra no existe y es la base de la comisión.',
-              meta: 'Subir mes a mes',
-              frecuencia: 'Mensual',
-              fuente: 'Administración',
-            },
-            {
-              nombre: 'Reembolsos de sus ventas · closer',
-              formula: 'Monto reembolsado o en contracargo, dividido monto cobrado, por cien.',
-              lectura: 'Mide la calidad de la venta. Se cruza con el protocolo de llamadas y con el de conflictos.',
-              meta: 'Bajar mes a mes',
-              frecuencia: 'Mensual',
-              fuente: 'Administración',
-            },
-            {
-              nombre: 'Hitos cumplidos · acompañamiento',
-              formula: 'Hitos confirmados por escrito en plazo, dividido hitos previstos, por cien.',
-              lectura: 'Mide la prestación real y construye la prueba frente a reclamos.',
-              meta: 'Subir mes a mes',
-              frecuencia: 'Mensual',
-              fuente: '{gestor}',
-            },
-          ],
-        },
-        { tipo: 'subtitulo', texto: 'Del equipo' },
-        {
-          tipo: 'kpis',
-          items: [
-            {
-              nombre: 'Rotación',
-              formula: 'Salidas del período, dividido promedio de integrantes, por cien.',
-              lectura: 'Separá las salidas por decisión propia de las decididas por la empresa. Cada salida tiene su causa registrada.',
-              meta: 'Bajar o mantener',
-              frecuencia: 'Trimestral',
-              fuente: 'Legajos',
-            },
-            {
-              nombre: 'Tiempo hasta la productividad',
-              formula: 'Días entre el ingreso y [[el primer hito acordado, por ejemplo la primera venta cobrada]].',
-              lectura: 'Mide la calidad de la incorporación y de los materiales.',
-              meta: 'Bajar trimestre a trimestre',
-              frecuencia: 'Por ingreso',
-              fuente: '{crm}',
-            },
-            {
-              nombre: 'Liquidaciones sin diferencias',
-              formula: 'Liquidaciones sin reclamo, dividido liquidaciones enviadas, por cien.',
-              lectura: 'Mide la claridad de las reglas de comisión.',
-              meta: 'Subir mes a mes',
-              frecuencia: 'Mensual',
-              fuente: 'Administración',
-            },
-            ...(ind
-              ? [
-                  {
-                    nombre: 'Encuadre en verde',
-                    formula: 'Independientes con el semáforo en verde, dividido total de independientes, por cien.',
-                    lectura: 'Es el indicador legal del tablero. Cada ámbar o rojo tiene un plan con fecha.',
-                    meta: 'Todos en verde',
-                    frecuencia: 'Trimestral',
-                    fuente: 'Semáforo de independencia',
-                  },
-                ]
-              : []),
           ],
         },
         {

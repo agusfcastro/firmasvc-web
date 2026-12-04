@@ -1,10 +1,12 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, Eye, Pencil, RefreshCw, RotateCcw, Send, X } from 'lucide-react';
 import { supabase } from '../supabase';
 import { Enlace, Etiqueta } from '../ui';
 import { BotonCopiar } from './firma';
 import { ESTADO_FIRMANTE, ESTADO_SOBRE, fechaHora } from '../../firma/comun';
 import { COLUMNAS_FIRMANTE, descargarSobre, llamarSobres, type Firmante, type Sobre } from '../firmas/api';
+import { claseBotonHero } from '../../Button';
+import { Ventana } from '../ventana';
 
 const Visor = lazy(() => import('../../firma/Visor').then((m) => ({ default: m.Visor })));
 
@@ -12,7 +14,8 @@ const Visor = lazy(() => import('../../firma/Visor').then((m) => ({ default: m.V
  * Contrato del cliente con la firma electrónica propia, en el panel oscuro de
  * la ficha. El servidor completa las variables del modelo del servicio, deja
  * una vista previa en PDF y desde acá se manda a firmar. Firman a la vez el
- * cliente y la empresa. Al completarse, el cliente pasa solo a Firmado.
+ * cliente y la empresa. Al mandarlo, el cliente pasa solo a En firma y, al
+ * completarse, a Firmado.
  */
 
 type EstadoContrato = 'generando' | 'listo' | 'faltan_datos' | 'error' | 'sin_modelo';
@@ -39,9 +42,9 @@ export async function generarContratoFirma(clienteId: string): Promise<{ ok: boo
   return r.ok ? { ok: true } : { ok: false, error: r.error };
 }
 
-const claseBoton =
-  'inline-flex items-center justify-center gap-2 h-11 px-5 bg-marfil text-tinta text-sm font-medium transition-colors duration-150 hover:bg-white disabled:opacity-60';
-const claseSecundario = 'inline-flex items-center gap-1.5 text-sm font-medium text-marfil underline underline-offset-4 decoration-[rgba(245,243,236,0.4)] hover:decoration-marfil disabled:opacity-60';
+/** Sobre el panel negro: el botón claro de HeroUI. */
+const claseBoton = `${claseBotonHero('light', 'md')} !bg-marfil !text-tinta hover:!bg-white`;
+const claseSecundario = 'inline-flex items-center gap-1.5 text-sm font-medium text-marfil underline underline-offset-4 decoration-marfil/40 hover:decoration-marfil disabled:opacity-60';
 
 export const ContratoFirma: React.FC<{
   clienteId: string;
@@ -65,6 +68,14 @@ export const ContratoFirma: React.FC<{
   const [editando, setEditando] = useState<string | null>(null);
   const [nuevoEmail, setNuevoEmail] = useState('');
 
+  // El estado de la firma del cliente sigue al envío (migración 0044): cuando el
+  // envío cambia, la ficha se recarga para mostrar En firma, Firmado o Pendiente.
+  const estadoSobre = useRef<string | null | undefined>(undefined);
+  const avisarCambio = (actual: string | null) => {
+    if (estadoSobre.current !== undefined && estadoSobre.current !== actual) alCambiar?.();
+    estadoSobre.current = actual;
+  };
+
   const cargar = useCallback(async () => {
     if (!supabase) return;
     const [{ data }, { data: vinculados }] = await Promise.all([
@@ -76,6 +87,7 @@ export const ContratoFirma: React.FC<{
     setC(fila);
     setOtros(((vinculados ?? []) as Sobre[]).filter((x) => x.id !== fila?.sobre_id));
     if (!fila?.sobre_id) {
+      avisarCambio(null);
       setSobre(null);
       setFirmantes([]);
       return;
@@ -84,13 +96,14 @@ export const ContratoFirma: React.FC<{
       supabase.from('firma_sobres').select('*').eq('id', fila.sobre_id).maybeSingle(),
       supabase.from('firma_firmantes').select(COLUMNAS_FIRMANTE).eq('sobre_id', fila.sobre_id).order('orden').order('nombre'),
     ]);
+    avisarCambio((s?.estado as string | undefined) ?? null);
     setSobre((s as Sobre) ?? null);
     setFirmantes((f ?? []) as unknown as Firmante[]);
     if (s?.estado === 'en_curso' && !soloLectura) {
       const r = await llamarSobres<{ enlaces: { firmante_id: string; url: string }[] }>({ accion: 'enlaces', sobre_id: fila.sobre_id });
       if (r.ok) setEnlaces(Object.fromEntries(r.datos.enlaces.map((x) => [x.firmante_id, x.url])));
     }
-  }, [clienteId, soloLectura]);
+  }, [clienteId, soloLectura]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     void cargar();
@@ -109,11 +122,7 @@ export const ContratoFirma: React.FC<{
     return () => window.clearInterval(t);
   }, [generando, enCurso, cargar]);
 
-  // Cuando se completa la firma, la ficha se recarga para mostrar el estado Firmado.
   const completado = sobre?.estado === 'completado';
-  useEffect(() => {
-    if (completado) alCambiar?.();
-  }, [completado]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function generar() {
     setOcupado('generar');
@@ -211,11 +220,11 @@ export const ContratoFirma: React.FC<{
     <div className="flex flex-col gap-4">
       <div>
         {etiqueta('Contrato')}
-        <p className={`text-sm ${cerrado && !generando ? 'text-[#f0b4a8]' : 'text-calido'}`}>{texto}</p>
+        <p className={`text-sm ${cerrado && !generando ? 'text-peligro-claro' : 'text-calido'}`}>{texto}</p>
       </div>
 
       {!generando && avisos.length > 0 && !enCurso && !completado && (
-        <ul className="flex flex-col gap-1.5 text-xs text-[#f0d2a8] list-disc pl-4">
+        <ul className="flex flex-col gap-1.5 text-xs text-aviso-claro list-disc pl-4">
           {avisos.map((a, i) => (
             <li key={i}>{a}</li>
           ))}
@@ -229,7 +238,7 @@ export const ContratoFirma: React.FC<{
             const e = ESTADO_FIRMANTE[f.estado];
             const pendiente = enCurso && f.estado !== 'firmado' && f.estado !== 'rechazado';
             return (
-              <li key={f.id} className="py-3 flex flex-wrap items-center justify-between gap-3" style={{ borderTop: '1px solid rgba(245,243,236,0.12)' }}>
+              <li key={f.id} className="py-3 flex flex-wrap items-center justify-between gap-3 border-t border-marfil/12">
                 <span className="flex flex-col min-w-0">
                   <span className="text-sm font-medium truncate">{f.nombre}</span>
                   <span className="text-xs text-calido truncate">{f.firmado_en ? `Firmó el ${fechaHora(f.firmado_en)}` : f.email}</span>
@@ -248,7 +257,7 @@ export const ContratoFirma: React.FC<{
                         setEditando(editando === f.id ? null : f.id);
                         setNuevoEmail(f.email);
                       }}
-                      className="inline-flex items-center justify-center w-9 h-9 border border-[rgba(245,243,236,0.3)] text-marfil hover:border-marfil"
+                      className="inline-flex items-center justify-center w-9 h-9 border border-marfil/30 text-marfil hover:border-marfil"
                     >
                       <Pencil size={15} aria-hidden="true" />
                     </button>
@@ -260,7 +269,7 @@ export const ContratoFirma: React.FC<{
                       aria-label={`${f.notificado_en ? 'Reenviar el mail' : 'Mandarle el enlace por mail'} a ${f.nombre}`}
                       disabled={ocupado === f.id}
                       onClick={() => void recordar(f)}
-                      className="inline-flex items-center justify-center w-9 h-9 border border-[rgba(245,243,236,0.3)] text-marfil hover:border-marfil disabled:opacity-50"
+                      className="inline-flex items-center justify-center w-9 h-9 border border-marfil/30 text-marfil hover:border-marfil disabled:opacity-50"
                     >
                       <RefreshCw size={15} aria-hidden="true" className={ocupado === f.id ? 'animate-spin' : ''} />
                     </button>
@@ -272,7 +281,7 @@ export const ContratoFirma: React.FC<{
                       ev.preventDefault();
                       void corregirEmail(f);
                     }}
-                    className="w-full bg-[rgba(245,243,236,0.08)] p-4 flex flex-col gap-3"
+                    className="w-full bg-marfil/8 p-4 flex flex-col gap-3"
                   >
                     <label className="flex flex-col gap-1.5">
                       <span className="text-sm font-medium">Mail de {f.nombre}</span>
@@ -281,7 +290,7 @@ export const ContratoFirma: React.FC<{
                         autoFocus
                         value={nuevoEmail}
                         onChange={(ev) => setNuevoEmail(ev.target.value.slice(0, 200))}
-                        className="h-11 px-3 bg-transparent border border-[rgba(245,243,236,0.3)] text-marfil text-sm focus:outline-none focus:border-marfil"
+                        className="h-11 px-3 bg-transparent border border-marfil/30 text-marfil text-sm focus:outline-none focus:border-marfil"
                       />
                       <span className="text-xs text-calido leading-[1.5]">
                         El enlace anterior deja de funcionar. {sobre.entrega === 'enlace' ? 'Copiá el nuevo y pasáselo.' : 'Le mandamos la invitación al mail nuevo.'} La ficha del cliente no cambia.
@@ -303,12 +312,12 @@ export const ContratoFirma: React.FC<{
         </ul>
       )}
 
-      {falla && <p className="text-sm text-[#f0b4a8]">{falla}</p>}
-      {ok && <p className="text-sm text-[#b9d4c4]">{ok}</p>}
+      {falla && <p className="text-sm text-peligro-claro">{falla}</p>}
+      {ok && <p className="text-sm text-bosque-claro">{ok}</p>}
 
       {/* Confirmación antes de mandar */}
       {confirmando && (
-        <div className="bg-[rgba(245,243,236,0.08)] p-4 flex flex-col gap-3">
+        <div className="bg-marfil/8 p-4 flex flex-col gap-3">
           <div className="flex flex-col gap-2" role="radiogroup" aria-label="Cómo les llega">
             {(
               [
@@ -317,7 +326,7 @@ export const ContratoFirma: React.FC<{
               ] as const
             ).map(([clave, rotulo, ayuda]) => (
               <label key={clave} className="flex items-start gap-3 cursor-pointer">
-                <input type="radio" name={`entrega-${clienteId}`} checked={entrega === clave} onChange={() => setEntrega(clave)} className="mt-1 w-4 h-4 accent-[#F5F3EC] shrink-0" />
+                <input type="radio" name={`entrega-${clienteId}`} checked={entrega === clave} onChange={() => setEntrega(clave)} className="mt-1 w-4 h-4 accent-marfil shrink-0" />
                 <span className="flex flex-col">
                   <span className="text-sm font-medium">{rotulo}</span>
                   <span className="text-xs text-calido leading-[1.5]">{ayuda}</span>
@@ -387,14 +396,14 @@ export const ContratoFirma: React.FC<{
               const cuando =
                 o.estado === 'completado' ? `Firmado el ${fecha(o.completado_en)}` : o.estado === 'en_curso' ? `Vence el ${fecha(o.vence_en)}` : `${e.texto} el ${fecha(o.cerrado_en)}`;
               return (
-                <li key={o.id} className="py-3 flex flex-col gap-1.5" style={{ borderTop: '1px solid rgba(245,243,236,0.12)' }}>
+                <li key={o.id} className="py-3 flex flex-col gap-1.5 border-t border-marfil/12">
                   <span className="flex flex-wrap items-center justify-between gap-3">
-                    <Enlace a={`/portal/firmas/${o.id}`} className="text-sm font-medium underline underline-offset-4 decoration-[rgba(245,243,236,0.4)] hover:decoration-marfil min-w-0 truncate">
+                    <Enlace a={`/portal/firmas/${o.id}`} className="text-sm font-medium underline underline-offset-4 decoration-marfil/40 hover:decoration-marfil min-w-0 truncate">
                       {o.titulo}
                     </Enlace>
                     <Etiqueta tono={e.tono}>{e.texto}</Etiqueta>
                   </span>
-                  <span className={`text-xs ${fallido ? 'text-[#f0b4a8]' : 'text-calido'}`}>
+                  <span className={`text-xs ${fallido ? 'text-peligro-claro' : 'text-calido'}`}>
                     {cuando}.{fallido && o.motivo_cierre ? ` ${o.motivo_cierre}` : ''}
                     {fallido ? ' Hay que volver a mandarlo.' : ''}
                   </span>
@@ -406,9 +415,8 @@ export const ContratoFirma: React.FC<{
       )}
 
       {vista && (
-        <div className="fixed inset-0 z-50 flex tab:items-center tab:justify-center bg-[rgba(27,31,27,0.6)] tab:p-6" role="dialog" aria-modal="true" aria-label="Contrato" onMouseDown={(e) => e.target === e.currentTarget && setVista(null)}>
-          <div className="relative w-full tab:max-w-[900px] h-full tab:h-[92vh] overflow-y-auto bg-marfil text-tinta flex flex-col">
-            <div className="sticky top-0 z-20 bg-marfil flex items-center justify-between gap-4 px-5 py-3" style={{ borderBottom: '1px solid rgba(27,31,27,0.12)' }}>
+        <Ventana etiqueta="Contrato" alCerrar={() => setVista(null)} posicion="center" tamano="lg" className="!p-0 tab:max-w-[900px] h-[calc(var(--visual-viewport-height,100vh)-32px)] tab:h-[92vh] overflow-y-auto bg-marfil text-tinta flex flex-col">
+            <div className="sticky top-0 z-20 bg-marfil flex items-center justify-between gap-4 px-5 py-3 border-b border-tinta/12">
               <span className="eyebrow text-[11px] text-piedra">{completado ? 'Contrato firmado' : 'Vista previa del contrato'}</span>
               <button type="button" onClick={() => setVista(null)} aria-label="Cerrar" className="w-9 h-9 inline-flex items-center justify-center hover:bg-marfil-oscuro">
                 <X size={18} aria-hidden="true" />
@@ -417,8 +425,7 @@ export const ContratoFirma: React.FC<{
             <Suspense fallback={<p className="eyebrow text-piedra p-8">Cargando</p>}>
               <Visor url={vista} titulo="Contrato" />
             </Suspense>
-          </div>
-        </div>
+        </Ventana>
       )}
     </div>
   );

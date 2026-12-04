@@ -2,10 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, claseInput } from '../ui';
+import { Selector, Fecha } from '../campos';
 import { BarraUso } from '../BarraUso';
 import { ROTULO_PLAN, diaYMes, duracion, periodoAgenda, usoAgenda, type UsoAgenda } from '../planes';
 import type { Organizacion } from '../tipos';
+import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
+import { mensajeAmable } from '../errores';
 /**
  * Tiempo de reuniones de cada empresa. Después de cada reunión FIRMA carga
  * los minutos y la barra del cliente se actualiza. Con el tiempo del
@@ -24,14 +28,13 @@ interface Consumo {
 const hoy = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
 
 export const TiempoAgenda: React.FC<{ orgs: Organizacion[] }> = ({ orgs }) => {
-  const conPlan = orgs.filter((o) => o.plan === 'gold' || o.plan === 'black');
+  const conPlan = orgs.filter((o) => o.plan === 'starter');
   const [orgId, setOrgId] = useState('');
   const [uso, setUso] = useState<UsoAgenda | null>(null);
   const [consumos, setConsumos] = useState<Consumo[]>([]);
   const [form, setForm] = useState({ fecha: hoy(), minutos: '', nota: '' });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
 
   useEffect(() => {
     if (!orgId && conPlan[0]) setOrgId(conPlan[0].id);
@@ -61,17 +64,17 @@ export const TiempoAgenda: React.FC<{ orgs: Organizacion[] }> = ({ orgs }) => {
     setError(null);
     const { error: e1 } = await supabase.from('agenda_consumos').insert({ organizacion_id: orgId, fecha: form.fecha || hoy(), minutos, nota: form.nota.trim() || null });
     setOcupado(false);
-    if (e1) return setError(e1.message);
+    if (e1) return setError(mensajeAmable(e1));
     setForm({ fecha: hoy(), minutos: '', nota: '' });
-    setOk(`Cargamos ${duracion(minutos)}.`);
+    avisar(`Cargamos ${duracion(minutos)}.`);
     void cargar();
   }
 
   async function borrar(c: Consumo) {
-    if (!supabase || !window.confirm(`¿Borrar la reunión del ${diaYMes(c.fecha)} de ${duracion(c.minutos)}? Vuelve al saldo de la empresa.`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Borrar la reunión del ${diaYMes(c.fecha)}?`, detalle: `Sus ${duracion(c.minutos)} vuelven al saldo de la empresa.`, accion: 'Borrar la reunión' }))) return;
     const { error: e1 } = await supabase.from('agenda_consumos').delete().eq('id', c.id);
-    if (e1) return setError(e1.message);
-    setOk('Reunión borrada.');
+    if (e1) return setError(mensajeAmable(e1));
+    avisar('Reunión borrada.');
     void cargar();
   }
 
@@ -79,7 +82,7 @@ export const TiempoAgenda: React.FC<{ orgs: Organizacion[] }> = ({ orgs }) => {
     return (
       <section className="bg-marfil-oscuro p-6 desk:p-8 max-w-[820px] flex flex-col gap-2">
         <h2 className="h3">Tiempo de reuniones</h2>
-        <p className="text-sm text-piedra">Ninguna empresa tiene plan Gold o Black. El plan se elige en Clientes › Editar.</p>
+        <p className="text-sm text-piedra">Ninguna empresa tiene plan Starter. El plan se elige en Clientes › Editar.</p>
       </section>
     );
   }
@@ -91,22 +94,21 @@ export const TiempoAgenda: React.FC<{ orgs: Organizacion[] }> = ({ orgs }) => {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h2 className="h3">Tiempo de reuniones</h2>
-          <p className="text-sm text-piedra">Cargá lo que duró cada reunión. Gold incluye 60 minutos por mes y Black 60 por semana.</p>
+          <p className="text-sm text-piedra">Cargá lo que duró cada reunión. Starter incluye 60 minutos por semana.</p>
         </div>
         <label className="block">
           <span className="sr-only">Empresa</span>
-          <select className={`${claseInput} min-w-[220px]`} value={orgId} onChange={(e) => setOrgId(e.target.value)}>
+          <Selector className={`${claseInput} min-w-[220px]`} value={orgId} onChange={(e) => setOrgId(e.target.value)}>
             {conPlan.map((o) => (
               <option key={o.id} value={o.id}>
-                {o.nombre} · {ROTULO_PLAN[o.plan as 'gold' | 'black']}
+                {o.nombre} · {ROTULO_PLAN.starter}
               </option>
             ))}
-          </select>
+          </Selector>
         </label>
       </div>
 
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {uso && uso.incluido_min !== null && (
         <BarraUso
@@ -120,7 +122,7 @@ export const TiempoAgenda: React.FC<{ orgs: Organizacion[] }> = ({ orgs }) => {
 
       <form onSubmit={cargarConsumo} className="grid gap-4 tab:grid-cols-[160px_120px_minmax(0,1fr)_auto] items-end">
         <Campo etiqueta="Fecha">
-          <input type="date" required className={claseInput} value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} />
+          <Fecha required className={claseInput} value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} />
         </Campo>
         <Campo etiqueta="Minutos">
           <input type="number" required min={1} max={600} className={claseInput} value={form.minutos} onChange={(e) => setForm({ ...form, minutos: e.target.value })} />

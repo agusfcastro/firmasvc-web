@@ -5,8 +5,11 @@ import { supabase } from '../supabase';
 import { Aviso, Campo, Encabezado, Enlace, Etiqueta, claseInput } from '../ui';
 import { useVistaPrevia } from '../vistaPrevia';
 import { BotonCopiar } from './firma';
-import { VARIABLES } from '../../../api/_lib/variables';
-import { dinero, type Servicio } from './tipos';
+import { VARIABLES, simboloMoneda } from '../../../api/_lib/variables';
+import { dinero, nombreMonedaCrm, opcionesMoneda, type Servicio } from './tipos';
+import { mensajeAmable } from '../errores';
+import { Selector } from '../campos';
+import { avisar } from '../avisar';
 
 /**
  * Servicios que vende cada empresa. Los carga el titular (o FIRMA) y el
@@ -35,12 +38,14 @@ interface Borrador {
   clave: string;
   nombre: string;
   precio: string;
+  moneda: string;
+  duracion: string;
   activo: boolean;
   documento_id: string;
   documento_pif_id: string;
 }
 
-const VACIO: Borrador = { clave: '', nombre: '', precio: '', activo: true, documento_id: '', documento_pif_id: '' };
+const VACIO: Borrador = { clave: '', nombre: '', precio: '', moneda: 'USD', duracion: '', activo: true, documento_id: '', documento_pif_id: '' };
 
 /** Código corto a partir del nombre: "Mentoría 3 meses" pasa a MENTORIA-3-MESES. */
 function codigoDe(nombre: string): string {
@@ -57,25 +62,27 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
   const [lista, setLista] = useState<Fila[]>([]);
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const soloLectura = Boolean(useVistaPrevia()) || !puedeGestionar;
   const [modelos, setModelos] = useState<Modelo[]>([]);
   const [firmante, setFirmante] = useState({ nombre: '', email: '' });
   const [guardandoFirmante, setGuardandoFirmante] = useState(false);
+  // Monedas que FIRMA le habilitó a la empresa (migración 0072). Con una sola no hay selector.
+  const [monedas, setMonedas] = useState<string[]>(['USD']);
 
   async function cargar() {
     if (!supabase) return;
     const [{ data, error: e }, { data: docs }, { data: org }] = await Promise.all([
       supabase.from('crm_servicios').select('*').eq('organizacion_id', orgId).order('activo', { ascending: false }).order('nombre'),
       supabase.from('documentos').select('id, titulo, archivo_nombre, organizacion_id').eq('seccion', 'servicio').eq('activo', true).not('archivo_ruta', 'is', null).order('orden').order('titulo'),
-      supabase.from('organizaciones').select('firmante_nombre, firmante_email').eq('id', orgId).maybeSingle(),
+      supabase.from('organizaciones').select('*').eq('id', orgId).maybeSingle(),
     ]);
-    if (e) setError(e.message);
+    if (e) setError(mensajeAmable(e));
     setLista((data as Fila[]) ?? []);
     // Solo Word, y de la biblioteca común o de esta empresa.
     setModelos(((docs ?? []) as Modelo[]).filter((d) => /\.docx$/i.test(d.archivo_nombre ?? '') && (!d.organizacion_id || d.organizacion_id === orgId)));
     setFirmante({ nombre: (org?.firmante_nombre as string | null) ?? '', email: (org?.firmante_email as string | null) ?? '' });
+    setMonedas(((org?.monedas as string[] | null) ?? []).length ? (org!.monedas as string[]) : ['USD']);
   }
 
   async function guardarFirmante(e: React.FormEvent) {
@@ -86,11 +93,10 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError('El mail de quien firma no es válido.');
     setGuardandoFirmante(true);
     setError(null);
-    setOk(null);
     const { error: err } = await supabase.rpc('organizacion_firmante', { p_org: orgId, p_nombre: firmante.nombre, p_email: email });
     setGuardandoFirmante(false);
-    if (err) return setError(err.message);
-    setOk('Listo. Esa persona firma los contratos por la empresa.');
+    if (err) return setError(mensajeAmable(err));
+    avisar('Listo. Esa persona firma los contratos por la empresa.');
   }
 
   const nombreModelo = (id: string | null | undefined) => modelos.find((m) => m.id === id)?.titulo ?? null;
@@ -108,13 +114,18 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
     if (!clave) return setError('Poné un código para el servicio.');
     const precio = borrador.precio.trim() === '' ? null : Number(borrador.precio);
     if (precio !== null && (!Number.isFinite(precio) || precio <= 0)) return setError('El ticket tiene que ser un monto mayor a cero, o quedar vacío.');
+    const duracion = borrador.duracion.trim() === '' ? null : Number(borrador.duracion);
+    if (duracion !== null && (!Number.isInteger(duracion) || duracion < 1 || duracion > 60)) return setError('La duración va en meses enteros, de 1 a 60, o vacía.');
 
     setGuardando(true);
     setError(null);
-    setOk(null);
     const datos: Record<string, unknown> = {
       nombre,
       precio,
+      // Con una sola moneda habilitada no se manda: queda la de la base (USD por defecto).
+      ...(opcionesMoneda(monedas, borrador.moneda).length > 1 ? { moneda: borrador.moneda } : {}),
+      // Solo viaja si se escribió o hay que borrarla, así sin la migración 0079 el resto sigue andando.
+      ...(duracion !== null || borrador.id ? { duracion_meses: duracion } : {}),
       activo: borrador.activo,
       documento_id: borrador.documento_id || null,
       documento_pif_id: borrador.documento_pif_id || null,
@@ -125,14 +136,14 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
       ? await supabase.from('crm_servicios').update(datos).eq('id', borrador.id)
       : await supabase.from('crm_servicios').insert({ ...datos, organizacion_id: orgId, clave });
     setGuardando(false);
-    if (err) return setError(/duplicate|unique/i.test(err.message) ? `Ya hay un servicio con el código ${clave}.` : err.message);
-    setOk(borrador.id ? 'Servicio actualizado.' : 'Servicio agregado. Ya aparece al cargar una venta.');
+    if (err) return setError(/duplicate|unique/i.test(err.message) ? `Ya hay un servicio con el código ${clave}.` : mensajeAmable(err));
+    avisar(borrador.id ? 'Servicio actualizado.' : 'Servicio agregado. Ya aparece al cargar una venta.');
     setBorrador(null);
     void cargar();
   }
 
   const selectorModelo = (valor: string, alCambiar: (id: string) => void, vacio: string) => (
-    <select className={claseInput} value={valor} onChange={(e) => alCambiar(e.target.value)}>
+    <Selector className={claseInput} value={valor} onChange={(e) => alCambiar(e.target.value)}>
       <option value="">{vacio}</option>
       {modelos.map((m) => (
         <option key={m.id} value={m.id}>
@@ -140,7 +151,7 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
           {m.organizacion_id ? ' · exclusivo de la empresa' : ''}
         </option>
       ))}
-    </select>
+    </Selector>
   );
 
   return (
@@ -159,7 +170,7 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
         bajada="Lo que vende la empresa. El ticket es opcional: si no hay precio fijo o hubo descuento, el monto se carga en cada venta."
         acciones={
           !soloLectura && !borrador ? (
-            <Button size="lg" onClick={() => setBorrador({ ...VACIO })} className="self-end">
+            <Button size="lg" onClick={() => setBorrador({ ...VACIO, moneda: monedas[0] })} className="self-end">
               <Plus size={18} /> Nuevo servicio
             </Button>
           ) : null
@@ -167,7 +178,6 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
       />
       <div className="wrap py-10 desk:py-12 flex flex-col gap-8">
         {error && <Aviso tipo="error">{error}</Aviso>}
-        {ok && <Aviso tipo="ok">{ok}</Aviso>}
         {!puedeGestionar && <Aviso tipo="info">Los servicios los carga el titular de la empresa.</Aviso>}
 
         {borrador && (
@@ -186,10 +196,24 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
                 onChange={(e) => setBorrador({ ...borrador, clave: e.target.value })}
               />
             </Campo>
-            <Campo etiqueta="Ticket (USD, opcional)" ayuda="Precio de lista. Al cargar una venta aparece como monto sugerido y se puede cambiar.">
+            {opcionesMoneda(monedas, borrador.moneda).length > 1 && (
+              <Campo etiqueta="Moneda del ticket" ayuda="Al cargar una venta de este servicio se propone esta moneda.">
+                <Selector className={claseInput} value={borrador.moneda} onChange={(e) => setBorrador({ ...borrador, moneda: e.target.value })}>
+                  {opcionesMoneda(monedas, borrador.moneda).map((m) => (
+                    <option key={m} value={m}>
+                      {nombreMonedaCrm(m)}
+                    </option>
+                  ))}
+                </Selector>
+              </Campo>
+            )}
+            <Campo etiqueta={`Ticket (${simboloMoneda(borrador.moneda)}, opcional)`} ayuda="Precio de lista. Al cargar una venta aparece como monto sugerido y se puede cambiar.">
               <input type="number" step="0.01" min="0" className={claseInput} value={borrador.precio} onChange={(e) => setBorrador({ ...borrador, precio: e.target.value })} />
             </Campo>
-            <fieldset className="space-y-4 pt-5" style={{ borderTop: '1px solid rgba(27,31,27,0.15)' }}>
+            <Campo etiqueta="Duración en meses (opcional)" ayuda="Con la fecha de onboarding da el fin del contrato de cada cliente, en la línea de tiempo y en su ficha.">
+              <input type="number" step="1" min="1" max="60" className={claseInput} value={borrador.duracion} onChange={(e) => setBorrador({ ...borrador, duracion: e.target.value })} />
+            </Campo>
+            <fieldset className="space-y-4 pt-5 border-t border-tinta/15">
               <legend className="eyebrow text-piedra pb-2">Contrato modelo</legend>
               <p className="text-xs text-piedra">
                 Elegí un Word de la biblioteca de Documentos, sección Contratos de servicio. En cada venta sus variables, como {'{{NOMBRE}}'} o {'{{DETALLE_CUOTAS}}'}, se completan con la ficha.
@@ -221,6 +245,7 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
               <tr>
                 <th>Servicio</th>
                 <th>Ticket</th>
+                <th>Duración</th>
                 <th>Modelo de contrato</th>
                 <th>Estado</th>
                 <th />
@@ -229,7 +254,7 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
             <tbody>
               {lista.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="p-6 text-piedra">
+                  <td colSpan={6} className="p-6 text-piedra">
                     Todavía no hay servicios cargados.
                   </td>
                 </tr>
@@ -240,7 +265,8 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
                     <div className="font-heading font-bold text-[16px] leading-tight">{s.nombre || s.clave}</div>
                     <div className="text-xs text-piedra">{s.clave}</div>
                   </td>
-                  <td className="tabular-nums">{s.precio ? dinero(Number(s.precio)) : <span className="text-piedra">A definir en cada venta</span>}</td>
+                  <td className="tabular-nums">{s.precio ? dinero(Number(s.precio), s.moneda) : <span className="text-piedra">A definir en cada venta</span>}</td>
+                  <td className="tabular-nums">{s.duracion_meses ? `${s.duracion_meses} ${s.duracion_meses === 1 ? 'mes' : 'meses'}` : <span className="text-piedra">Sin cargar</span>}</td>
                   <td>
                     {nombreModelo(s.documento_id) ? (
                       <div className="flex flex-col gap-1">
@@ -263,6 +289,8 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
                             clave: s.clave,
                             nombre: s.nombre ?? '',
                             precio: s.precio === null ? '' : String(s.precio),
+                            moneda: s.moneda ?? 'USD',
+                            duracion: s.duracion_meses ? String(s.duracion_meses) : '',
                             activo: s.activo !== false,
                             documento_id: s.documento_id ?? '',
                             documento_pif_id: s.documento_pif_id ?? '',
@@ -300,12 +328,19 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
             )}
           </form>
 
-          <details className="bg-white border border-[rgba(27,31,27,0.14)] p-6 desk:p-8 group">
+          <details className="bg-white border border-tinta/14 p-6 desk:p-8 group">
             <summary className="cursor-pointer list-none flex items-center justify-between gap-4">
               <span className="h3">Variables de los modelos</span>
               <span className="text-sm text-piedra group-open:hidden">Ver lista</span>
             </summary>
             <p className="text-sm text-piedra mt-4 mb-4">Escribilas en el Word tal cual, con llaves dobles. Se reemplazan con los datos de la ficha al generar el contrato.</p>
+            <p className="text-sm mb-4">
+              Si te falta un dato propio de la empresa, como los días de garantía o el nivel del programa, creá una variable en{' '}
+              <Enlace a="/portal/crm/variables" className="underline underline-offset-4 hover:text-bosque">
+                Variables de la empresa
+              </Enlace>
+              .
+            </p>
             <p className="text-sm text-piedra mb-4">
               Si un dato puede faltar, encerrá el texto que depende de él entre {'{{#VARIABLE}}'} y {'{{/VARIABLE}}'}, dentro del mismo párrafo. Por ejemplo{' '}
               <code>{'{{NOMBRE}}{{#DNI}}, DNI {{DNI}}{{/DNI}}{{#DOMICILIO}}, con domicilio en {{DOMICILIO}}{{/DOMICILIO}}'}</code>. Sin el dato, ese texto no sale y el contrato se puede mandar a firmar igual.
@@ -317,9 +352,18 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
               </code>
               .
             </p>
+            <p className="text-sm text-piedra mb-4">
+              Si el texto cambia según una opción de la ficha, como el plazo del programa, poné el valor después de un igual. Con{' '}
+              <code>{'{{#PLAZO_MESES=3}}3 (TRES){{/PLAZO_MESES}}{{#PLAZO_MESES=4}}4 (CUATRO){{/PLAZO_MESES}}'}</code> sale solo el de la opción elegida. Con{' '}
+              {'{{^PLAZO_MESES=4}}'} el texto sale si el dato es otro. Si la variable está vacía no sale ninguna opción y el portal avisa que falta.
+            </p>
+            <p className="text-sm text-piedra mb-4">
+              Para una cláusula que solo vale cuando se paga en cuotas, encerrá el párrafo entero entre {'{{#MODALIDAD=Cuotas}}'} y {'{{/MODALIDAD}}'}. Con pago total el
+              párrafo desaparece sin dejar un renglón vacío. Si tiene número, ponela al final de su cláusula así la numeración no salta.
+            </p>
             <ul className="flex flex-col">
               {VARIABLES.map(([clave, texto]) => (
-                <li key={clave} className="flex items-center justify-between gap-4 py-2.5" style={{ borderTop: '1px solid rgba(27,31,27,0.08)' }}>
+                <li key={clave} className="flex items-center justify-between gap-4 py-2.5 border-t border-tinta/8">
                   <span className="flex flex-col min-w-0">
                     <code className="text-sm font-medium">{`{{${clave}}}`}</code>
                     <span className="text-xs text-piedra">{texto}</span>

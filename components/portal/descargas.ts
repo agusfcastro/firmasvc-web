@@ -77,6 +77,7 @@ export function extension(nombre: string | null | undefined): string {
 
 export function formatoDe(d: Pick<Documento, 'archivo_nombre' | 'url'>): string {
   if (d.url) {
+    if (/youtu\.?be|vimeo\.com|loom\.com|\.mp4($|\?)/i.test(d.url)) return 'Video';
     if (d.url.startsWith('/')) return 'Página web';
     if (/docs\.google\.com\/document/.test(d.url)) return 'Google Docs';
     if (/docs\.google\.com\/spreadsheets/.test(d.url)) return 'Google Sheets';
@@ -106,9 +107,31 @@ export function visibleEnPantalla(d: Documento, rol: Perfil['rol'], areas: strin
   if (!d.activo) return false;
   if (d.organizacion_id !== null && d.organizacion_id !== orgId) return false;
   if (!d.es_protocolo && !permisosDe(rol).documentosLegales) return false;
+  // El contrato de una persona del equipo trae honorarios: la regla de los envíos a firma del equipo (0068).
+  if (d.equipo_miembro_id) return rol === 'admin' || rol === 'titular' || areas.some((a) => a === 'legales' || a === 'operaciones');
   const areasDoc = d.areas ?? [];
   if (rol === 'admin' || rol === 'titular' || areasDoc.length === 0) return true;
   return areasDoc.some((a) => areas.includes(a));
+}
+
+/** Cuánto antes del vencimiento de un contrato se marca como «vence pronto». */
+const DIAS_VENCE_PRONTO = 30;
+
+/**
+ * Vencimiento del contrato de una persona del equipo, para la tarjeta.
+ * La fecha viene como AAAA-MM-DD y se lee en el día local, sin corrimiento de zona.
+ */
+export function vencimientoContrato(fecha: string | null | undefined): { texto: string; estado: 'vigente' | 'pronto' | 'vencido' } | null {
+  if (!fecha) return null;
+  const [a, m, d] = fecha.slice(0, 10).split('-').map(Number);
+  const dia = new Date(a, m - 1, d);
+  if (Number.isNaN(dia.getTime())) return null;
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
+  const faltan = Math.round((dia.getTime() - hoy.getTime()) / 86400000);
+  const largo = dia.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (faltan < 0) return { texto: `Venció el ${largo}`, estado: 'vencido' };
+  return { texto: `Vence el ${largo}`, estado: faltan <= DIAS_VENCE_PRONTO ? 'pronto' : 'vigente' };
 }
 
 /** Nombre con el que baja el archivo. Sin tildes ni símbolos para que llegue igual en cualquier sistema. */
@@ -140,4 +163,31 @@ export function registrarDescarga(d: Documento) {
     () => undefined,
     () => undefined,
   );
+}
+
+/** Sube un archivo al bucket con un nombre único. Solo FIRMA. Devuelve la ruta, o el error para mostrar. */
+export async function subirArchivoDocumento(archivo: File, seccion: SeccionDocumento): Promise<{ ruta: string } | { error: string }> {
+  if (!supabase) return { error: 'Portal sin configurar.' };
+  const ext = extension(archivo.name);
+  const formato = FORMATOS[ext];
+  if (!formato) return { error: 'Ese formato no se admite. Subí Word, PDF, Excel, PowerPoint, ODT o RTF.' };
+  if (archivo.size > TAMANO_MAXIMO) return { error: 'El archivo supera los 25 MB.' };
+  const ruta = `${seccion}/${crypto.randomUUID()}.${ext}`;
+  // El tipo tiene que coincidir con los formatos del bucket aunque el sistema no lo detecte.
+  const cuerpo = archivo.type === formato.mime ? archivo : new File([archivo], archivo.name, { type: formato.mime });
+  const { error } = await supabase.storage.from(BUCKET_DOCUMENTOS).upload(ruta, cuerpo, { contentType: formato.mime, upsert: false });
+  return error ? { error: `No se pudo subir el archivo. ${error.message}` } : { ruta };
+}
+
+/**
+ * Deja de marcar como modelo al contrato que lo era, para que el nuevo
+ * ocupe su lugar (hay uno solo por empresa y contrato, migración 0063).
+ * El documento anterior sigue en la sección, ya sin la marca.
+ */
+export async function liberarModeloContrato(orgId: string, modelo: 'closer' | 'setter', salvo?: string): Promise<string | null> {
+  if (!supabase) return 'Portal sin configurar.';
+  let q = supabase.from('documentos').update({ modelo_contrato: null }).eq('organizacion_id', orgId).eq('modelo_contrato', modelo);
+  if (salvo) q = q.neq('id', salvo);
+  const { error } = await q;
+  return error ? error.message : null;
 }

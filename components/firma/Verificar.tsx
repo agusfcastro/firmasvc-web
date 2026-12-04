@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Check, FileUp, ShieldCheck, X } from 'lucide-react';
 import { Button } from '../Button';
-import { Aviso, Campo, Etiqueta, claseInput } from '../portal/ui';
+import { Aviso, Campo, Etiqueta, claseInput } from '../uiClasica';
 import { ESTADO_FIRMANTE, ESTADO_SOBRE, MarcoPublico, fechaHora, llamarFirma, usePaginaPrivada } from './comun';
 
 /**
@@ -42,6 +42,14 @@ async function hashDe(archivo: File): Promise<string> {
 export const Verificar: React.FC<{ codigoInicial?: string }> = ({ codigoInicial = '' }) => {
   usePaginaPrivada('Verificar documento firmado · FIRMA');
   const [codigo, setCodigo] = useState(codigoInicial.toUpperCase());
+  // El código usa números y letras de la A a la F. Una O se lee como cero; lo demás se avisa en vez de borrarlo en silencio.
+  const [descartado, setDescartado] = useState(false);
+  function escribirCodigo(t: string) {
+    const crudo = t.toUpperCase().replace(/\s|-/g, '').replace(/O/g, '0');
+    const limpio = crudo.replace(/[^0-9A-F]/g, '');
+    setDescartado(limpio.length !== crudo.length);
+    setCodigo(limpio.slice(0, 12));
+  }
   const [archivo, setArchivo] = useState<File | null>(null);
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +84,7 @@ export const Verificar: React.FC<{ codigoInicial?: string }> = ({ codigoInicial 
 
   return (
     <MarcoPublico eyebrow="Verificación de documentos">
-      <section style={{ borderBottom: '1px solid rgba(27,31,27,0.12)' }}>
+      <section style={{ borderBottom: '1px solid color-mix(in srgb, var(--color-tinta) 12%, transparent)' }}>
         <div className="wrap pt-10 pb-9 desk:pt-14 desk:pb-11 flex flex-col gap-4 max-w-[860px] ml-0">
           <p className="eyebrow text-piedra">Verificación</p>
           <h1 className="h2">
@@ -101,7 +109,7 @@ export const Verificar: React.FC<{ codigoInicial?: string }> = ({ codigoInicial 
               setArrastrando(false);
               elegir(e.dataTransfer.files?.[0]);
             }}
-            className={`flex flex-col items-center justify-center gap-3 p-10 text-center border-2 border-dashed cursor-pointer transition-colors duration-150 ${arrastrando ? 'border-bosque bg-[#E4E9E3]' : 'border-[rgba(27,31,27,0.25)] bg-white hover:border-tinta'}`}
+            className={`flex flex-col items-center justify-center gap-3 p-10 text-center border-2 border-dashed cursor-pointer transition-colors duration-150 ${arrastrando ? 'border-bosque bg-bosque-suave' : 'border-tinta/25 bg-white hover:border-tinta'}`}
           >
             <FileUp size={28} aria-hidden="true" className="text-bosque" />
             <span className="font-medium">{archivo ? archivo.name : 'Arrastrá el PDF o tocá para elegirlo'}</span>
@@ -120,12 +128,13 @@ export const Verificar: React.FC<{ codigoInicial?: string }> = ({ codigoInicial 
             <Campo etiqueta="O buscá por código">
               <input
                 value={codigo}
-                onChange={(e) => setCodigo(e.target.value.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 12))}
+                onChange={(e) => escribirCodigo(e.target.value)}
                 placeholder="12 caracteres"
                 className={`${claseInput} tracking-[0.2em] uppercase`}
                 spellCheck={false}
               />
             </Campo>
+            {descartado && <p className="text-[13px] text-peligro-fuerte">El código lleva solo números y letras de la A a la F. Revisalo en el pie de la hoja.</p>}
             <Button type="submit" variant="ghost" disabled={ocupado || codigo.length !== 12}>
               Buscar
             </Button>
@@ -137,14 +146,14 @@ export const Verificar: React.FC<{ codigoInicial?: string }> = ({ codigoInicial 
           {error && <Aviso tipo="error">{error}</Aviso>}
 
           {resultado && !resultado.encontrado && (
-            <div className="bg-[#f6e7e4] p-7 flex flex-col gap-3 text-[#5c1d15]">
+            <div className="bg-peligro-suave p-7 flex flex-col gap-3 text-peligro-fuerte">
               <span className="inline-flex items-center gap-2 font-semibold">
                 <X size={18} aria-hidden="true" /> No hay registro
               </span>
               <p className="text-[15px] leading-[1.6]">
                 {archivo
                   ? 'Este PDF no coincide con ningún documento firmado con FIRMA. Si lo modificaron, aunque sea una coma, o lo volvieron a guardar, la huella cambia.'
-                  : 'No hay ningún envío con ese código.'}
+                  : 'No hay ningún envío con ese código. Revisá que sea igual al del pie de la hoja, con números y letras de la A a la F. Si coincide y no aparece, escribinos a agustin@firmasvc.com.'}
               </p>
             </div>
           )}
@@ -152,7 +161,7 @@ export const Verificar: React.FC<{ codigoInicial?: string }> = ({ codigoInicial 
           {s && estado && (
             <>
               {resultado?.coincide === 'final' && (
-                <div className="bg-[#E4E9E3] p-6 flex items-start gap-3 text-bosque">
+                <div className="bg-bosque-suave p-6 flex items-start gap-3 text-bosque">
                   <ShieldCheck size={22} aria-hidden="true" className="shrink-0 mt-0.5" />
                   <p className="text-[15px] leading-[1.6]">
                     <strong>Es el documento firmado original.</strong> Coincide byte por byte con el PDF que generamos cuando firmaron todos.
@@ -169,7 +178,7 @@ export const Verificar: React.FC<{ codigoInicial?: string }> = ({ codigoInicial 
               )}
               {resultado?.cadena_integra === false && <Aviso tipo="error">El registro de eventos de este envío no cierra. Avisanos a agustin@firmasvc.com.</Aviso>}
 
-              <div className="bg-white border border-[rgba(27,31,27,0.14)] p-6 desk:p-8 flex flex-col gap-5">
+              <div className="bg-white border border-tinta/14 p-6 desk:p-8 flex flex-col gap-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-col gap-1.5 min-w-0">
                     <span className="eyebrow text-[11px] text-piedra">Código {s.codigo}</span>
@@ -214,7 +223,7 @@ export const Verificar: React.FC<{ codigoInicial?: string }> = ({ codigoInicial 
                   {(resultado?.firmantes ?? []).map((f) => {
                     const e = ESTADO_FIRMANTE[f.estado] ?? ESTADO_FIRMANTE.pendiente;
                     return (
-                      <li key={f.email + f.nombre} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm" style={{ borderTop: '1px solid rgba(27,31,27,0.1)' }}>
+                      <li key={f.email + f.nombre} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm border-t border-tinta/10">
                         <span className="flex flex-col">
                           <span className="font-medium">{f.nombre}</span>
                           <span className="text-xs text-piedra">

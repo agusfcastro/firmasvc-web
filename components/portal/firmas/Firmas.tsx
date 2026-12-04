@@ -4,12 +4,16 @@ import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { navegar } from '../navegacion';
 import { Aviso, Campo, Cifras, Encabezado, Enlace, Etiqueta, Interruptor, Marco, Pestanas, claseInput } from '../ui';
+import { Selector, Fecha } from '../campos';
 import { useVistaPrevia } from '../vistaPrevia';
 import { BotonCopiar } from '../crm/firma';
 import { ESTADO_FIRMANTE, ESTADO_SOBRE, fechaHora } from '../../firma/comun';
-import type { Organizacion, Perfil } from '../tipos';
+import { generaContratos, type Organizacion, type Perfil } from '../tipos';
+import { CARGOS_ESTANDAR, ROLES_ELEGIBLES, ROL_COMERCIAL, cargoNormal, rolDe, type IntegranteEquipo, type RolComercial } from '../crm/tipos';
 import { BarraUso } from '../BarraUso';
 import { diaYMes, firmasAgotadas, firmasOcupadas, usoFirmas, whatsapp, type UsoFirmas } from '../planes';
+import { registrarLectura } from '../lecturas';
+import { mensajeAmable } from '../errores';
 import {
   COLUMNAS_FIRMANTE,
   ROTULO_EVENTO,
@@ -21,6 +25,9 @@ import {
   type Firmante,
   type Sobre,
 } from './api';
+import { claseBotonHero } from '../../Button';
+import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
 /**
  * Firma electrónica propia de FIRMA, dentro del portal.
@@ -28,6 +35,14 @@ import {
  *   /portal/firmas/nuevo   mandar un PDF a firmar
  *   /portal/firmas/<id>    seguimiento, registro y descargas
  */
+/** Valor del desplegable para escribir a mano a alguien que no está en el equipo. */
+const OTRA_PERSONA = 'otra';
+
+/** Filtro de FIRMA por cliente: todos, los envíos propios de FIRMA o los de una empresa. */
+const PROPIOS = 'propios';
+/** La empresa con la que se abre la lista, cuando se llega desde Administración › Clientes (?empresa=). */
+const empresaInicial = (): string => new URLSearchParams(window.location.search).get('empresa') || 'todas';
+
 export const Firmas: React.FC<{ perfil: Perfil; organizacion: Organizacion | null; ruta: string }> = ({ perfil, organizacion, ruta }) => {
   const resto = ruta.replace(/^\/portal\/firmas\/?/, '');
   return (
@@ -59,14 +74,14 @@ const AvisoCupo: React.FC<{ uso: UsoFirmas }> = ({ uso }) => (
       href={whatsapp('Hola Agustín, llegué al límite de documentos firmados de mi plan y necesito mandar otro.')}
       target="_blank"
       rel="noopener noreferrer"
-      className="self-start inline-flex items-center gap-2 h-12 px-6 bg-bosque text-marfil font-medium text-[15px] hover:bg-bosque-dark transition-colors duration-150"
+      className={`${claseBotonHero('primary', 'lg')} self-start`}
     >
       Escribir por WhatsApp
     </a>
   </div>
 );
 
-const claseBotonPrincipal = 'inline-flex items-center gap-2 h-[52px] px-6 text-[15px] font-medium bg-bosque text-marfil transition-colors duration-150 hover:bg-bosque-dark';
+const claseBotonPrincipal = claseBotonHero('primary', 'lg');
 
 /* ==================================================================== */
 /* Listado                                                                */
@@ -81,6 +96,10 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
   const [orgs, setOrgs] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<Filtro>('en_curso');
+  const [filtroOrg, setFiltroOrg] = useState(empresaInicial);
+  const [busqueda, setBusqueda] = useState('');
+  // Orden por fecha de envío: primero los más recientes, o primero los más antiguos.
+  const [recientesPrimero, setRecientesPrimero] = useState(true);
   const cupo = useCupoFirmas(esAdmin ? null : vista?.orgId ?? organizacion?.id);
   const sinCupo = firmasAgotadas(cupo);
 
@@ -119,27 +138,33 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
     return m;
   }, [firmantes]);
 
-  const todos = sobres ?? [];
+  // La empresa y la búsqueda se aplican primero, así las cifras y las pestañas cuentan lo que se está viendo.
+  const q = busqueda.trim().toLowerCase();
+  const todos = (sobres ?? []).filter((s) => {
+    if (esAdmin && filtroOrg !== 'todas' && (filtroOrg === PROPIOS ? s.organizacion_id !== null : s.organizacion_id !== filtroOrg)) return false;
+    return !q || s.titulo.toLowerCase().includes(q) || (porSobre.get(s.id) ?? []).some((f) => f.nombre.toLowerCase().includes(q));
+  });
+  const hayFiltros = q !== '' || (esAdmin && filtroOrg !== 'todas');
   const cuenta = {
     en_curso: todos.filter((s) => s.estado === 'en_curso').length,
     completado: todos.filter((s) => s.estado === 'completado').length,
     cerrados: todos.filter((s) => ['rechazado', 'anulado', 'vencido'].includes(s.estado)).length,
   };
-  const lista = todos.filter((s) =>
-    filtro === 'todos' ? true : filtro === 'cerrados' ? ['rechazado', 'anulado', 'vencido'].includes(s.estado) : s.estado === filtro,
-  );
+  const lista = todos
+    .filter((s) => (filtro === 'todos' ? true : filtro === 'cerrados' ? ['rechazado', 'anulado', 'vencido'].includes(s.estado) : s.estado === filtro))
+    .sort((a, b) => (new Date(a.creado_en).getTime() - new Date(b.creado_en).getTime()) * (recientesPrimero ? -1 : 1));
   const vencenPronto = todos.filter((s) => s.estado === 'en_curso' && new Date(s.vence_en).getTime() - Date.now() < 3 * 86400000).length;
 
   return (
     <>
       <Encabezado
-        eyebrow={esAdmin ? 'Firma electrónica · FIRMA' : `Firma electrónica · ${vista?.orgNombre ?? organizacion?.nombre ?? ''}`}
+        eyebrow={esAdmin ? 'Firmas · FIRMA' : `Firmas · ${vista?.orgNombre ?? organizacion?.nombre ?? ''}`}
         titulo={
           <>
-            Documentos <span className="text-bosque">a firma</span>
+            Mandá a firmar <span className="text-bosque whitespace-nowrap">en un minuto.</span>
           </>
         }
-        bajada="Mandá un PDF, cada persona lo firma desde su mail y recibís el documento firmado con su constancia."
+        bajada="Subí el PDF, sumá a quién firma y listo. Cada persona firma desde su mail y vos recibís el documento sellado con su constancia."
         acciones={
           !vista && !sinCupo ? (
             <Enlace a="/portal/firmas/nuevo" className={claseBotonPrincipal}>
@@ -171,6 +196,22 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
         {error && <Aviso tipo="error">{error}</Aviso>}
 
         <div className="flex flex-col gap-6">
+          <div className="flex flex-wrap items-end gap-3">
+            {esAdmin && (
+              <Selector className={`${claseInput} !w-auto min-w-[220px]`} value={filtroOrg} onChange={(e) => setFiltroOrg(e.target.value)} aria-label="Filtrar por cliente">
+                <option value="todas">Todos los clientes</option>
+                <option value={PROPIOS}>Propios de FIRMA</option>
+                {Object.entries(orgs)
+                  .sort((a, b) => a[1].localeCompare(b[1], 'es'))
+                  .map(([id, nombre]) => (
+                    <option key={id} value={id}>
+                      {nombre}
+                    </option>
+                  ))}
+              </Selector>
+            )}
+            <input className={`${claseInput} !w-full tab:!w-72`} placeholder="Buscar por documento o firmante" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar envíos" />
+          </div>
           <Pestanas<Filtro>
             activa={filtro}
             alCambiar={setFiltro}
@@ -186,8 +227,8 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
             <p className="eyebrow text-piedra">Cargando</p>
           ) : lista.length === 0 ? (
             <div className="bg-marfil-oscuro p-8 flex flex-col gap-3 max-w-[640px]">
-              <p className="h3">{todos.length === 0 ? 'Todavía no mandaste nada a firmar' : 'No hay envíos en esta pestaña'}</p>
-              {todos.length === 0 && !vista && !sinCupo && (
+              <p className="h3">{(sobres ?? []).length === 0 ? 'Todavía no mandaste nada a firmar' : hayFiltros ? 'No hay envíos con ese filtro' : 'No hay envíos en esta pestaña'}</p>
+              {(sobres ?? []).length === 0 && !vista && !sinCupo && (
                 <Enlace a="/portal/firmas/nuevo" className="text-sm font-medium underline underline-offset-4 self-start">
                   Mandar el primero
                 </Enlace>
@@ -202,7 +243,17 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
                     {esAdmin && <th>Cliente</th>}
                     <th>Firmas</th>
                     <th>Estado</th>
-                    <th>Enviado</th>
+                    <th aria-sort={recientesPrimero ? 'descending' : 'ascending'}>
+                      <button
+                        type="button"
+                        onClick={() => setRecientesPrimero((v) => !v)}
+                        title={recientesPrimero ? 'Ordenar del más antiguo al más reciente' : 'Ordenar del más reciente al más antiguo'}
+                        className="inline-flex items-center gap-1 font-medium hover:text-tinta transition-colors duration-150"
+                      >
+                        Enviado
+                        {recientesPrimero ? <ArrowDown size={14} aria-hidden="true" /> : <ArrowUp size={14} aria-hidden="true" />}
+                      </button>
+                    </th>
                     <th>Vence</th>
                   </tr>
                 </thead>
@@ -212,7 +263,7 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
                     const firmaron = fs.filter((f) => f.estado === 'firmado').length;
                     const e = ESTADO_SOBRE[s.estado];
                     return (
-                      <tr key={s.id} className="fila-link" onClick={() => navegar(`/portal/firmas/${s.id}`)}>
+                      <tr key={s.id} className="fila-link" onClick={(e) => !(e.target as HTMLElement).closest('a, button') && navegar(`/portal/firmas/${s.id}`)}>
                         <td>
                           <Enlace a={`/portal/firmas/${s.id}`} className="font-medium hover:text-bosque">
                             {s.titulo}
@@ -281,7 +332,36 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
   const cupo = useCupoFirmas(esAdmin ? null : organizacion?.id);
   const [clientesCrm, setClientesCrm] = useState<ClienteVinculable[]>([]);
   const [clienteCrm, setClienteCrm] = useState('');
+  const [equipo, setEquipo] = useState<IntegranteEquipo[]>([]);
+  const [miembro, setMiembro] = useState('');
+  // Fecha en que termina el contrato de esa persona. No es el plazo para firmar.
+  const [venceContrato, setVenceContrato] = useState('');
+  // Con OTRA_PERSONA: alguien que todavía no está en el equipo. Se suma al enviar, sin cuenta en el portal.
+  const [personaNueva, setPersonaNueva] = useState('');
+  const [rolNuevo, setRolNuevo] = useState<RolComercial>('otro');
+  // Con el rol «otro»: el rol escrito a mano (Nutricionista, Editor).
+  const [cargoNuevo, setCargoNuevo] = useState('');
   const orgEnvio = esAdmin ? orgId : organizacion?.id ?? '';
+  const puedeEquipo = generaContratos(perfil);
+
+  // Equipo activo de la empresa, para atar el contrato a una persona y que salga en Contratos con tu equipo.
+  useEffect(() => {
+    setMiembro('');
+    if (!supabase || !orgEnvio || !puedeEquipo) return setEquipo([]);
+    let vigente = true;
+    void supabase
+      .from('equipo_miembros')
+      .select('*')
+      .eq('organizacion_id', orgEnvio)
+      .eq('activo', true)
+      .order('nombre')
+      .then(({ data }) => {
+        if (vigente) setEquipo((data ?? []) as IntegranteEquipo[]);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [orgEnvio, puedeEquipo]);
 
   // Clientes del CRM de la empresa, para vincular el envío y que la ficha pase sola a Firmado.
   useEffect(() => {
@@ -341,11 +421,29 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
       return copia;
     });
 
+  /** Con un solo firmante vacío, se propone a la persona elegida. */
+  function proponer(nombre: string, email: string | null) {
+    if (filas.length === 1 && !filas[0].nombre.trim() && !filas[0].email.trim()) cambiar(filas[0].clave, { nombre, email: email ?? '' });
+  }
+
+  function vincularEquipo(id: string) {
+    setMiembro(id);
+    if (!id) setVenceContrato('');
+    // Un envío va atado al CRM o al equipo, no a los dos.
+    if (id) setClienteCrm('');
+    const m = equipo.find((x) => x.id === id);
+    if (m) proponer(m.nombre, m.email);
+  }
+
   function vincular(id: string) {
     setClienteCrm(id);
+    if (id) {
+      setMiembro('');
+      setVenceContrato('');
+    }
     // Con un solo firmante vacío, se propone el cliente elegido.
     const c = clientesCrm.find((x) => x.id === id);
-    if (c && filas.length === 1 && !filas[0].nombre.trim() && !filas[0].email.trim()) cambiar(filas[0].clave, { nombre: c.representante || c.nombre, email: c.email ?? '' });
+    if (c) proponer(c.representante || c.nombre, c.email);
   }
 
   async function enviar(e: React.FormEvent) {
@@ -353,6 +451,7 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
     setError(null);
     if (!archivo) return setError('Subí el PDF que hay que firmar.');
     if (!titulo.trim()) return setError('Poné un título al envío.');
+    if (miembro === OTRA_PERSONA && personaNueva.trim().length < 2) return setError('Escribí el nombre completo de la persona del equipo.');
     const lista = filas.filter((f) => f.nombre.trim() || f.email.trim());
     if (lista.length === 0) return setError('Sumá al menos un firmante.');
     setEnviando(true);
@@ -360,6 +459,16 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
     if ('error' in subida) {
       setEnviando(false);
       return setError(subida.error);
+    }
+    // Alguien que no está en el equipo se suma ahora. Si ya hay alguien con ese nombre, se usa ese.
+    let miembroId = miembro;
+    if (miembro === OTRA_PERSONA) {
+      const { data: idNuevo, error: eq } = supabase ? await supabase.rpc('equipo_sumar', { org: orgEnvio, nombre: personaNueva.trim(), rol: rolNuevo, ...(rolNuevo === 'otro' && cargoNuevo.trim() ? { cargo: cargoNormal(cargoNuevo) } : {}) }) : { data: null, error: null };
+      if (eq || !idNuevo) {
+        setEnviando(false);
+        return setError(mensajeAmable(eq, 'No se pudo sumar a la persona al equipo.'));
+      }
+      miembroId = idNuevo as string;
     }
     const r = await llamarSobres<{ id: string; avisos: string[] }>({
       accion: 'crear',
@@ -371,12 +480,20 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
       vence_dias: dias,
       organizacion_id: esAdmin ? orgId || null : undefined,
       crm_cliente_id: clienteCrm || undefined,
+      equipo_miembro_id: miembroId || undefined,
       entrega,
       firmantes: lista.map((f) => ({ nombre: f.nombre, email: f.email, pedir_documento: f.pedir_documento })),
     });
+    // El vencimiento del contrato se carga aparte (migración 0068): si falla, el envío ya salió y se carga desde Documentos.
+    let sinVencimiento = false;
+    if (r.ok && miembro && venceContrato && supabase) {
+      const { error: e } = await supabase.rpc('firma_sobre_vencimiento', { p_sobre: r.datos.id, p_fecha: venceContrato });
+      sinVencimiento = Boolean(e);
+    }
     setEnviando(false);
     if (!r.ok) return setError(r.error);
     try {
+      if (sinVencimiento) r.datos.avisos = [...(r.datos.avisos ?? []), 'El vencimiento del contrato no se pudo guardar. Cargalo desde Documentos › Contratos con tu equipo.'];
       if (r.datos.avisos?.length) window.sessionStorage.setItem(`firma-avisos-${r.datos.id}`, JSON.stringify(r.datos.avisos));
     } catch {
       /* sin almacenamiento, el detalle igual muestra los enlaces */
@@ -394,10 +511,10 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
         }
         titulo={
           <>
-            Nuevo envío <span className="text-bosque">a firma</span>
+            Enviá un documento <span className="text-bosque whitespace-nowrap">a firmar.</span>
           </>
         }
-        bajada="Cada firmante recibe un mail con su enlace personal y confirma su identidad con un código antes de firmar. O copiás el enlace y se lo pasás vos."
+        bajada="Tres pasos. Subí el PDF, sumá a quién firma y elegí cómo le llega. Cada firmante confirma su identidad con un código antes de firmar."
       />
 
       {firmasAgotadas(cupo) && cupo ? (
@@ -414,7 +531,7 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
                 e.preventDefault();
                 elegir(e.dataTransfer.files?.[0]);
               }}
-              className="flex flex-col items-center justify-center gap-3 p-10 text-center border-2 border-dashed border-[rgba(27,31,27,0.25)] bg-white cursor-pointer hover:border-tinta transition-colors duration-150"
+              className="flex flex-col items-center justify-center gap-3 p-10 text-center border-2 border-dashed border-tinta/25 bg-white cursor-pointer hover:border-tinta transition-colors duration-150"
             >
               <FileUp size={28} aria-hidden="true" className="text-bosque" />
               <span className="font-medium break-all">{archivo ? archivo.name : 'Arrastrá el PDF o tocá para elegirlo'}</span>
@@ -430,30 +547,30 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
             </Campo>
             <div className="grid grid-cols-1 tab:grid-cols-2 gap-5">
               <Campo etiqueta="Plazo para firmar">
-                <select value={dias} onChange={(e) => setDias(Number(e.target.value))} className={claseInput}>
+                <Selector value={dias} onChange={(e) => setDias(Number(e.target.value))} className={claseInput}>
                   {[3, 7, 15, 30, 60, 90].map((d) => (
                     <option key={d} value={d}>
                       {d} días
                     </option>
                   ))}
-                </select>
+                </Selector>
               </Campo>
               {esAdmin && (
                 <Campo etiqueta="En nombre de">
-                  <select value={orgId} onChange={(e) => setOrgId(e.target.value)} className={claseInput}>
+                  <Selector value={orgId} onChange={(e) => setOrgId(e.target.value)} className={claseInput}>
                     <option value="">FIRMA (envío propio)</option>
                     {orgs.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.nombre}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </Campo>
               )}
             </div>
             {clientesCrm.length > 0 && (
               <Campo etiqueta="Cliente del CRM (opcional)" ayuda="Si es el contrato de un cliente del CRM, vinculalo. Cuando firman todos, el cliente pasa solo a Firmado y la ficha muestra el seguimiento.">
-                <select value={clienteCrm} onChange={(e) => vincular(e.target.value)} className={claseInput}>
+                <Selector value={clienteCrm} onChange={(e) => vincular(e.target.value)} className={claseInput}>
                   <option value="">Sin vincular</option>
                   {clientesCrm.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -461,7 +578,47 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
                       {c.codigo ? ` · ${c.codigo}` : ''}
                     </option>
                   ))}
-                </select>
+                </Selector>
+              </Campo>
+            )}
+            {puedeEquipo && Boolean(orgEnvio) && (
+              <Campo etiqueta="Persona del equipo (opcional)" ayuda="Si es el contrato de alguien de tu equipo, vinculalo. Queda en Documentos › Contratos con tu equipo, con su estado y el PDF firmado.">
+                <Selector value={miembro} onChange={(e) => vincularEquipo(e.target.value)} className={claseInput}>
+                  <option value="">Sin vincular</option>
+                  {equipo.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nombre} · {rolDe(m)}
+                    </option>
+                  ))}
+                  <option value={OTRA_PERSONA}>Otra persona (escribir el nombre)</option>
+                </Selector>
+              </Campo>
+            )}
+            {miembro === OTRA_PERSONA && (
+              <div className="grid gap-5 tab:grid-cols-2">
+                <Campo etiqueta="Nombre completo" ayuda="Queda en tu equipo, sin cuenta en el portal. Si ya hay alguien con ese nombre, se usa esa persona.">
+                  <input value={personaNueva} onChange={(e) => setPersonaNueva(e.target.value)} maxLength={120} className={claseInput} placeholder="Santiago Ávalos" />
+                </Campo>
+                <Campo etiqueta="Rol">
+                  <Selector value={rolNuevo} onChange={(e) => setRolNuevo(e.target.value as RolComercial)} className={claseInput}>
+                    {ROLES_ELEGIBLES.map((r) => (
+                      <option key={r} value={r}>
+                        {ROL_COMERCIAL[r]}
+                      </option>
+                    ))}
+                  </Selector>
+                </Campo>
+                {rolNuevo === 'otro' && (
+                  <Campo etiqueta="¿Qué rol tiene?" ayuda="Sale al lado de su nombre en la tarjeta del contrato.">
+                    <input value={cargoNuevo} onChange={(e) => setCargoNuevo(e.target.value)} maxLength={60} className={claseInput} list="cargos-estandar" placeholder="Nutricionista" />
+                <datalist id="cargos-estandar">{CARGOS_ESTANDAR.map((c) => <option key={c} value={c} />)}</datalist>
+                  </Campo>
+                )}
+              </div>
+            )}
+            {miembro && (
+              <Campo etiqueta="Vencimiento del contrato (opcional)" ayuda="El día en que termina el contrato, no el plazo para firmar. Sale en la tarjeta de la persona y se puede cambiar después.">
+                <Fecha value={venceContrato} onChange={(e) => setVenceContrato(e.target.value)} className={claseInput} />
               </Campo>
             )}
             {!esAdmin && organizacion && <p className="text-sm text-piedra">Los mails salen a nombre de {organizacion.nombre} vía FIRMA.</p>}
@@ -480,7 +637,7 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
 
             <ol className="flex flex-col gap-4">
               {filas.map((f, i) => (
-                <li key={f.clave} className="bg-white border border-[rgba(27,31,27,0.14)] p-5 flex flex-col gap-4">
+                <li key={f.clave} className="bg-white border border-tinta/14 p-5 flex flex-col gap-4">
                   <div className="flex items-center justify-between gap-3">
                     <span className="eyebrow text-[11px] text-piedra">Firmante {i + 1}</span>
                     <div className="flex items-center gap-1">
@@ -529,9 +686,9 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
               ).map(([clave, rotulo, ayuda]) => (
                 <label
                   key={clave}
-                  className={`flex items-start gap-3 p-4 border cursor-pointer ${entrega === clave ? 'border-tinta bg-white' : 'border-[rgba(27,31,27,0.18)] hover:border-tinta'}`}
+                  className={`flex items-start gap-3 p-4 border cursor-pointer ${entrega === clave ? 'border-tinta bg-white' : 'border-tinta/18 hover:border-tinta'}`}
                 >
-                  <input type="radio" name="entrega" checked={entrega === clave} onChange={() => setEntrega(clave)} className="mt-1 w-4 h-4 accent-[#173A2F] shrink-0" />
+                  <input type="radio" name="entrega" checked={entrega === clave} onChange={() => setEntrega(clave)} className="mt-1 w-4 h-4 accent-bosque shrink-0" />
                   <span className="flex flex-col gap-0.5">
                     <span className="text-sm font-medium">{rotulo}</span>
                     <span className="text-xs text-piedra leading-[1.5]">{ayuda}</span>
@@ -547,7 +704,7 @@ const Nuevo: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
             )}
             {error && <Aviso tipo="error">{error}</Aviso>}
             <Button type="submit" disabled={enviando} size="lg">
-              <Send size={18} aria-hidden="true" /> {enviando ? 'Creando' : entrega === 'enlace' ? 'Crear y copiar los enlaces' : 'Enviar a firmar'}
+              <Send size={18} aria-hidden="true" /> {enviando ? 'Creando' : entrega === 'enlace' ? 'Crear los enlaces' : 'Enviar a firmar'}
             </Button>
           </div>
         </form>
@@ -568,10 +725,11 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
   const [cadena, setCadena] = useState<boolean | null>(null);
   const [enlaces, setEnlaces] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [anulando, setAnulando] = useState(false);
   const [motivo, setMotivo] = useState('');
+  const [extendiendo, setExtendiendo] = useState(false);
+  const [diasExtra, setDiasExtra] = useState(15);
   const [editando, setEditando] = useState<string | null>(null);
   const [nuevoEmail, setNuevoEmail] = useState('');
   const [avisos] = useState<string[]>(() => {
@@ -593,6 +751,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
       if (!vivo) return;
       setSobre((s as Sobre) ?? null);
       if (!s) return;
+      registrarLectura('firma_sobre', id);
       const [{ data: f }, { data: ev }, { data: c }] = await Promise.all([
         supabase!.from('firma_firmantes').select(COLUMNAS_FIRMANTE).eq('sobre_id', id).order('orden').order('nombre'),
         supabase!.from('firma_eventos').select('*').eq('sobre_id', id).order('id', { ascending: false }),
@@ -617,11 +776,24 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
   async function accion(clave: string, cuerpo: Record<string, unknown>, exito: string, ruta?: string) {
     setOcupado(clave);
     setError(null);
-    setOk(null);
     const r = await llamarSobres(cuerpo, ruta);
     setOcupado(null);
     if (!r.ok) return setError(r.error);
-    setOk(exito);
+    avisar(exito);
+    setVersion((v) => v + 1);
+  }
+
+  // Plazo nuevo desde hoy. Uno vencido se reabre con las firmas que ya tenía.
+  async function extender() {
+    if (!sobre) return;
+    setOcupado('extender');
+    setError(null);
+    const r = await llamarSobres<{ vence_en: string; avisados: number; aviso?: string }>({ accion: 'extender', sobre_id: sobre.id, dias: diasExtra });
+    setOcupado(null);
+    if (!r.ok) return setError(r.error);
+    const { vence_en, avisados, aviso } = r.datos;
+    avisar(aviso ?? `Listo, ahora vence el ${fechaHora(vence_en)}.${avisados ? ` Le avisamos por mail a ${avisados === 1 ? 'quien falta firmar' : 'quienes faltan firmar'}.` : ''}`);
+    setExtendiendo(false);
     setVersion((v) => v + 1);
   }
 
@@ -629,10 +801,9 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
   async function eliminar() {
     if (!sobre) return;
     const firmado = sobre.estado === 'completado' ? ' Ya está firmado: se pierde el PDF firmado y su constancia, y el código de verificación deja de andar.' : '';
-    if (!window.confirm(`¿Eliminar «${sobre.titulo}»? Se borran el documento, los firmantes y el registro de eventos.${firmado} Usalo solo para envíos de prueba. No se puede deshacer.`)) return;
+    if (!(await confirmar({ titulo: `¿Eliminar «${sobre.titulo}»?`, detalle: `Se borran el documento, los firmantes y el registro de eventos.${firmado} Usalo solo para envíos de prueba. No se puede deshacer.`, accion: 'Eliminar el envío' }))) return;
     setOcupado('eliminar');
     setError(null);
-    setOk(null);
     const r = await llamarSobres({ accion: 'eliminar', sobre_id: sobre.id });
     setOcupado(null);
     if (!r.ok) return setError(r.error);
@@ -642,14 +813,13 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
   async function corregirEmail(f: Firmante) {
     setOcupado(`email-${f.id}`);
     setError(null);
-    setOk(null);
     const r = await llamarSobres<{ invitado: boolean; aviso?: string }>({ accion: 'corregir_email', firmante_id: f.id, email: nuevoEmail });
     setOcupado(null);
     if (!r.ok) return setError(r.error);
     setEditando(null);
     if (r.datos.aviso) setError(r.datos.aviso);
     else
-      setOk(
+      avisar(
         r.datos.invitado
           ? `Corregimos el mail de ${f.nombre} y le mandamos la invitación. El enlace anterior ya no funciona.`
           : `Corregimos el mail de ${f.nombre}. El enlace anterior ya no funciona${sobre?.entrega === 'enlace' ? ', copiá el nuevo' : ''}.`,
@@ -745,7 +915,6 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
             </Aviso>
           )}
           {error && <Aviso tipo="error">{error}</Aviso>}
-          {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
           <div className="flex flex-col gap-4">
             <h2 className="h3">{sobre.secuencial ? 'Firmantes, en orden' : 'Firmantes'}</h2>
@@ -759,7 +928,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
                 const e = ESTADO_FIRMANTE[f.estado];
                 const pendiente = enCurso && f.estado !== 'firmado' && f.estado !== 'rechazado';
                 return (
-                  <li key={f.id} className="py-4 flex flex-wrap items-start justify-between gap-4" style={{ borderTop: '1px solid rgba(27,31,27,0.12)' }}>
+                  <li key={f.id} className="py-4 flex flex-wrap items-start justify-between gap-4 border-t border-tinta/12">
                     <div className="flex flex-col gap-1 min-w-0">
                       <span className="font-medium">
                         {sobre.secuencial && <span className="tabular-nums text-piedra mr-2">{f.orden}.</span>}
@@ -793,7 +962,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
                             setEditando(editando === f.id ? null : f.id);
                             setNuevoEmail(f.email);
                           }}
-                          className="inline-flex items-center justify-center w-9 h-9 border border-[rgba(27,31,27,0.22)] bg-white hover:border-tinta"
+                          className="inline-flex items-center justify-center w-9 h-9 border border-tinta/22 bg-white hover:border-tinta"
                         >
                           <Pencil size={15} aria-hidden="true" />
                         </button>
@@ -805,7 +974,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
                           aria-label={`${f.notificado_en ? 'Reenviar el mail' : 'Mandarle el enlace por mail'} a ${f.nombre}`}
                           disabled={ocupado === f.id}
                           onClick={() => accion(f.id, { accion: 'recordar', firmante_id: f.id }, `Le mandamos el mail a ${f.nombre}.`)}
-                          className="inline-flex items-center justify-center w-9 h-9 border border-[rgba(27,31,27,0.22)] bg-white hover:border-tinta disabled:opacity-50"
+                          className="inline-flex items-center justify-center w-9 h-9 border border-tinta/22 bg-white hover:border-tinta disabled:opacity-50"
                         >
                           <RefreshCw size={15} aria-hidden="true" className={ocupado === f.id ? 'animate-spin' : ''} />
                         </button>
@@ -845,7 +1014,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
               <h2 className="h3">Registro</h2>
               {cadena !== null && (
-                <span className={`inline-flex items-center gap-1.5 text-sm font-medium ${cadena ? 'text-bosque' : 'text-[#8a2b20]'}`}>
+                <span className={`inline-flex items-center gap-1.5 text-sm font-medium ${cadena ? 'text-bosque' : 'text-peligro'}`}>
                   {cadena ? <ShieldCheck size={16} aria-hidden="true" /> : <X size={16} aria-hidden="true" />}
                   {cadena ? 'Cadena íntegra' : 'La cadena no cierra'}
                 </span>
@@ -853,13 +1022,14 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
             </div>
             <ol className="flex flex-col text-sm">
               {eventos.map((ev) => (
-                <li key={ev.id} className="py-2.5 grid grid-cols-[minmax(130px,auto)_1fr] gap-x-4" style={{ borderTop: '1px solid rgba(27,31,27,0.08)' }}>
+                <li key={ev.id} className="py-2.5 grid grid-cols-[minmax(130px,auto)_1fr] gap-x-4 border-t border-tinta/8">
                   <span className="text-piedra tabular-nums text-xs pt-0.5">{new Date(ev.creado_en).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'medium' })}</span>
                   <span>
                     {ROTULO_EVENTO[ev.tipo] ?? ev.tipo}
                     {ev.firmante_id && nombres.get(ev.firmante_id) ? ` · ${nombres.get(ev.firmante_id)}` : ''}
                     {ev.ip ? <span className="text-piedra"> · IP {ev.ip}</span> : null}
-                    {ev.tipo === 'error_mail' && typeof ev.detalle.motivo === 'string' ? <span className="block text-xs text-[#8a2b20]">{ev.detalle.motivo}</span> : null}
+                    {ev.tipo === 'plazo_extendido' && typeof ev.detalle.ahora === 'string' ? <span className="text-piedra"> · hasta el {fechaHora(ev.detalle.ahora)}</span> : null}
+                    {ev.tipo === 'error_mail' && typeof ev.detalle.motivo === 'string' ? <span className="block text-xs text-peligro">{ev.detalle.motivo}</span> : null}
                   </span>
                 </li>
               ))}
@@ -868,7 +1038,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
         </div>
 
         <aside className="flex flex-col gap-6 desk:sticky desk:top-28">
-          <div className="bg-white border border-[rgba(27,31,27,0.14)] p-6 flex flex-col gap-3 text-sm">
+          <div className="bg-white border border-tinta/14 p-6 flex flex-col gap-3 text-sm">
             <span className="eyebrow text-[11px] text-piedra">Documento</span>
             <span className="font-medium break-all">{sobre.original_nombre}</span>
             <span className="text-piedra">
@@ -893,6 +1063,55 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
             <div className="flex flex-col gap-2 text-sm">
               <span className="eyebrow text-[11px] text-piedra">Mensaje</span>
               <p className="whitespace-pre-line leading-[1.6]">{sobre.mensaje}</p>
+            </div>
+          )}
+
+          {(enCurso || sobre.estado === 'vencido') && !sobre.error_sellado && !soloLectura && (
+            <div className="flex flex-col gap-3">
+              {!extendiendo ? (
+                enCurso ? (
+                  <button type="button" onClick={() => setExtendiendo(true)} className="text-sm text-piedra underline underline-offset-4 self-start hover:text-tinta">
+                    Extender el plazo
+                  </button>
+                ) : (
+                  <Button variant="dark" size="sm" className="self-start" onClick={() => setExtendiendo(true)}>
+                    <RefreshCw size={15} aria-hidden="true" /> Extender el plazo
+                  </Button>
+                )
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void extender();
+                  }}
+                  className="bg-marfil-oscuro p-5 flex flex-col gap-3"
+                >
+                  <Campo
+                    etiqueta="Plazo nuevo"
+                    ayuda={
+                      enCurso
+                        ? 'Se cuenta desde hoy y queda en el registro. Los enlaces siguen siendo los mismos.'
+                        : 'Se cuenta desde hoy y queda en el registro. El envío se reabre con las firmas que ya tenía y los mismos enlaces.'
+                    }
+                  >
+                    <Selector value={diasExtra} onChange={(e) => setDiasExtra(Number(e.target.value))} className={claseInput}>
+                      {[3, 7, 15, 30, 60, 90].map((d) => (
+                        <option key={d} value={d}>
+                          {d} días
+                        </option>
+                      ))}
+                    </Selector>
+                  </Campo>
+                  <div className="flex gap-3">
+                    <Button type="submit" variant="dark" size="sm" disabled={ocupado === 'extender'}>
+                      {ocupado === 'extender' ? 'Extendiendo' : 'Extender'}
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setExtendiendo(false)}>
+                      Volver
+                    </Button>
+                  </div>
+                </form>
+              )}
             </div>
           )}
 
@@ -931,7 +1150,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
               type="button"
               onClick={() => void eliminar()}
               disabled={ocupado !== null}
-              className="self-start inline-flex items-center gap-2 h-10 px-3 -ml-3 text-sm font-medium text-[#8a2b20] transition-colors duration-150 hover:bg-[#f6e7e4] disabled:opacity-40"
+              className="self-start inline-flex items-center gap-2 h-10 px-3 -ml-3 text-sm font-medium text-peligro transition-colors duration-150 hover:bg-peligro-suave disabled:opacity-40"
             >
               <Trash2 size={15} aria-hidden="true" /> {ocupado === 'eliminar' ? 'Eliminando…' : 'Eliminar el envío'}
             </button>

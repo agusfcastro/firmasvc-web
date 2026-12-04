@@ -3,18 +3,16 @@ import { LockKeyhole } from 'lucide-react';
 import { Logo } from './Logo';
 import { Button } from './Button';
 import { openCalendly } from '../lib/calendly';
-import { PromoBanner } from './PromoBanner';
 
 const navLinks = [
-  { name: 'Nosotros', href: '#quien' },
-  { name: 'Servicios', href: '#services' },
+  { name: 'Funciones', href: '#portal' },
   { name: 'Recursos', href: 'https://www.youtube.com/@agusfcastro' },
   { name: 'Testimonios', href: '#testimonials' },
 ];
 
 // Acceso de clientes: mismo alto que el botón de Agenda, con borde para no competir con él.
 const clasePortal =
-  'inline-flex items-center justify-center gap-2 h-10 border border-tinta text-sm font-medium whitespace-nowrap transition-colors duration-150 hover:bg-tinta hover:text-marfil';
+  'inline-flex items-center justify-center gap-2 h-10 rounded-control border border-tinta text-sm font-medium whitespace-nowrap transition-colors duration-150 hover:bg-tinta hover:text-marfil';
 
 const getLinkAttributes = (href: string) =>
   href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {};
@@ -23,12 +21,11 @@ export const Header: React.FC = () => {
   return (
     <header
       className="sticky top-0 z-50 bg-marfil"
-      style={{ borderBottom: '1px solid rgba(27,31,27,0.12)' }}
+      style={{ borderBottom: '1px solid color-mix(in srgb, var(--color-tinta) 12%, transparent)' }}
     >
-      <PromoBanner />
       <div className="wrap flex items-center justify-between gap-4 h-28">
         <a href="#top" className="flex items-center min-w-0">
-          <Logo className="h-[72px] max-w-[62vw] desk:h-[60px] desk:max-w-full min-[1200px]:h-[72px]" />
+          <Logo className="h-[72px] max-w-[48vw] tab:max-w-[62vw] desk:h-[60px] desk:max-w-full min-[1200px]:h-[72px]" />
         </a>
 
         {/* Nav desktop (≥900px) */}
@@ -37,7 +34,7 @@ export const Header: React.FC = () => {
             <a
               key={link.name}
               href={link.href}
-              className="transition-colors duration-150 hover:text-bosque"
+              className="underline-offset-[6px] decoration-2 hover:underline"
               {...getLinkAttributes(link.href)}
             >
               {link.name}

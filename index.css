@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* HeroUI v3 (Apache-2.0), componentes del portal (heroui.css). Va después de Tailwind, como pide
+   su guía. Sus clases son globales (.button, .chip, .card…): por eso la tarjeta de Servicios se
+   llama .tarjeta-servicio. Los colores salen de la marca, más abajo en «HeroUI con la marca». */
+@import "./heroui.css";
 
 @theme {
   /* Paleta Firma — marfil dominante, carbón/tinta para contraste, verde bosque como único acento */
@@ -16,13 +20,77 @@
   --color-firma-dark: #12302A;
   --color-firma-light: #2B5646;
 
+  /* Superficies y líneas */
+  --color-marfil-claro: #FBFAF6;
+  --color-linea: #DEDBD0;
+  --color-linea-suave: #E7E5DD;
+  --color-bosque-suave: #E4E9E3;
+  --color-bosque-claro: #B9D4C4;
+
+  /* Portal. Va en negro, como los posteos: papel para tarjetas, borde de campo con 3,6 a 1 sobre blanco,
+     grafito para el activo de la barra lateral y niebla para estados y fichas neutras.
+     marca:verificar controla el contraste de estos pares. */
+  --color-papel: #FFFEFB;
+  --color-borde: #8A867A;
+  --color-borde-suave: #E4E1D7;
+  --color-separador: #EEECE5;
+  --color-grafito: #33362F;
+  --color-niebla: #ECE9E1;
+  --color-lateral-texto: #D6D3C9;
+  --color-lateral-tenue: #A9A79E;
+
+  /* Estados. Los -claro van como texto sobre fondo oscuro */
+  --color-peligro: #8A2B20;
+  --color-peligro-fuerte: #5C1D15;
+  --color-peligro-suave: #F6E7E4;
+  --color-peligro-borde: #E3A59B;
+  --color-peligro-claro: #F0B4A8;
+  --color-aviso: #85621A;
+  --color-aviso-suave: #F6ECD2;
+  --color-aviso-claro: #F0D2A8;
+  --color-urgente: #B3261E;
+  --color-exito: #2E6544;
+  --color-exito-suave: #E2EEE5;
+
+  /* Radios. La marca va en ángulo recto; pastilla es para etiquetas y chips */
+  --radius-control: 0px;
+  --radius-tarjeta: 0px;
+  --radius-pastilla: 9999px;
+
+  /* Sombras */
+  --shadow-suave: 0 1px 3px rgba(27, 31, 27, 0.06);
+  --shadow-hoja: 0 1px 4px rgba(27, 31, 27, 0.15);
+  --shadow-flotante: 0 12px 32px rgba(27, 31, 27, 0.18);
+  --shadow-relieve: 0 18px 40px -18px rgba(27, 31, 27, 0.55);
+
+  /* Si cambiás un valor de esta sección, cambialo igual en api/_lib/marca.ts
+     (mails, PDF firmado y QR). npm run marca:verificar compara los dos. */
+
   --font-sans: 'Archivo', system-ui, sans-serif;
   --font-heading: 'Bitter', Georgia, serif;
+  /* Archivo variable (peso y ancho) alojada en firmasvc.com. La usa el portal, como los posteos. */
+  --font-portal: 'Archivo Variable', 'Archivo', system-ui, sans-serif;
 
   /* Breakpoints del diseño (720 / 900 / 1000) */
   --breakpoint-tab: 720px;
   --breakpoint-desk: 900px;
   --breakpoint-wide: 1000px;
+}
+
+/* Capa semántica. Nombra el uso, no el color: un componente nuevo pide text-texto-suave o
+   bg-acento y el manual de marca decide qué color es. Apunta a los tokens de arriba; con
+   inline las clases usan var(--color-bosque) directo, así dentro de .portal el acento
+   también pasa a tinta. Los tokens de marca (marfil, tinta, bosque) siguen valiendo. */
+@theme inline {
+  --color-superficie: var(--color-marfil);
+  --color-superficie-alta: var(--color-papel);
+  --color-superficie-baja: var(--color-marfil-oscuro);
+  --color-texto: var(--color-tinta);
+  --color-texto-suave: var(--color-piedra);
+  --color-acento: var(--color-bosque);
+  --color-acento-suave: var(--color-bosque-suave);
+  --color-sobre-acento: var(--color-marfil);
+  --color-linea-tarjeta: var(--color-borde-suave);
 }
 
 html {
@@ -60,7 +128,7 @@ h1, h2, h3, h4 {
   .section { padding: 112px 0; }
 }
 
-.rule { border-top: 1px solid rgba(27, 31, 27, 0.15); }
+.rule { border-top: 1px solid color-mix(in srgb, var(--color-tinta) 15%, transparent); }
 
 .h1 { font-size: clamp(36px, 7vw, 72px); line-height: 1.02; letter-spacing: -0.02em; font-weight: 900; }
 .h2 { font-size: clamp(28px, 4.5vw, 44px); line-height: 1.08; letter-spacing: -0.015em; font-weight: 900; }
@@ -104,11 +172,11 @@ h1, h2, h3, h4 {
 
 /* ---- Tarjetas de Servicios (fondo carbón) ---- */
 
-.card {
+.tarjeta-servicio {
   position: relative;
   overflow: hidden;
   background: var(--color-tinta);
-  border: 1px solid rgba(245, 243, 236, 0.12);
+  border: 1px solid color-mix(in srgb, var(--color-marfil) 12%, transparent);
   padding: 32px;
   display: flex;
   flex-direction: column;
@@ -116,12 +184,12 @@ h1, h2, h3, h4 {
   height: 100%;
   transition: transform 0.3s, border-color 0.3s;
 }
-.card:hover {
+.tarjeta-servicio:hover {
   transform: translateY(-4px);
-  border-color: rgba(245, 243, 236, 0.4);
+  border-color: color-mix(in srgb, var(--color-marfil) 40%, transparent);
 }
 
-.card .wm {
+.tarjeta-servicio .wm {
   position: absolute;
   top: -10px;
   right: 2px;
@@ -129,12 +197,12 @@ h1, h2, h3, h4 {
   font-weight: 900;
   font-size: 88px;
   line-height: 1;
-  color: rgba(245, 243, 236, 0.06);
+  color: color-mix(in srgb, var(--color-marfil) 6%, transparent);
   user-select: none;
   pointer-events: none;
   transition: color 0.3s;
 }
-.card:hover .wm { color: rgba(245, 243, 236, 0.12); }
+.tarjeta-servicio:hover .wm { color: color-mix(in srgb, var(--color-marfil) 12%, transparent); }
 
 .icon-box {
   position: relative;
@@ -147,14 +215,14 @@ h1, h2, h3, h4 {
   color: var(--color-tinta);
   transition: background 0.3s, color 0.3s;
 }
-.card:hover .icon-box {
+.tarjeta-servicio:hover .icon-box {
   background: var(--color-bosque);
   color: var(--color-marfil);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card, .card .wm, .icon-box { transition: none; }
-  .card:hover { transform: none; }
+  .tarjeta-servicio, .tarjeta-servicio .wm, .icon-box { transition: none; }
+  .tarjeta-servicio:hover { transform: none; }
 }
 
 /* ---- Proceso: 4 pasos unidos por una línea punteada ---- */
@@ -173,7 +241,7 @@ h1, h2, h3, h4 {
     left: 12.5%;
     right: 12.5%;
     height: 1px;
-    background-image: repeating-linear-gradient(to right, rgba(27, 31, 27, 0.35) 0 6px, transparent 6px 14px);
+    background-image: repeating-linear-gradient(to right, color-mix(in srgb, var(--color-tinta) 35%, transparent) 0 6px, transparent 6px 14px);
   }
 }
 
@@ -196,7 +264,7 @@ h1, h2, h3, h4 {
   font-weight: 900;
   font-size: 84px;
   line-height: 1;
-  color: rgba(27, 31, 27, 0.07);
+  color: color-mix(in srgb, var(--color-tinta) 7%, transparent);
   user-select: none;
   pointer-events: none;
 }
@@ -237,8 +305,8 @@ h1, h2, h3, h4 {
 .cifras {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1px solid rgba(27, 31, 27, 0.15);
-  border-bottom: 1px solid rgba(27, 31, 27, 0.15);
+  border-top: 1px solid color-mix(in srgb, var(--color-tinta) 15%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-tinta) 15%, transparent);
 }
 @media (min-width: 720px) { .cifras { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1000px) { .cifras { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
@@ -248,14 +316,14 @@ h1, h2, h3, h4 {
   gap: 8px;
   padding: 22px 20px 20px 0;
 }
-.cifra + .cifra { padding-left: 20px; border-left: 1px solid rgba(27, 31, 27, 0.12); }
+.cifra + .cifra { padding-left: 20px; border-left: 1px solid color-mix(in srgb, var(--color-tinta) 12%, transparent); }
 @media (max-width: 719px) {
   .cifra:nth-child(2n+1) { padding-left: 0; border-left: 0; }
-  .cifra:nth-child(n+3) { border-top: 1px solid rgba(27, 31, 27, 0.12); }
+  .cifra:nth-child(n+3) { border-top: 1px solid color-mix(in srgb, var(--color-tinta) 12%, transparent); }
 }
 @media (min-width: 720px) and (max-width: 999px) {
   .cifra:nth-child(3n+1) { padding-left: 0; border-left: 0; }
-  .cifra:nth-child(n+4) { border-top: 1px solid rgba(27, 31, 27, 0.12); }
+  .cifra:nth-child(n+4) { border-top: 1px solid color-mix(in srgb, var(--color-tinta) 12%, transparent); }
 }
 .cifra-valor {
   font-family: var(--font-heading);
@@ -280,7 +348,7 @@ h1, h2, h3, h4 {
   border-bottom: 1px solid var(--color-tinta);
   white-space: nowrap;
 }
-.tabla tbody td { padding: 16px; border-bottom: 1px solid rgba(27, 31, 27, 0.12); vertical-align: top; }
+.tabla tbody td { padding: 16px; border-bottom: 1px solid color-mix(in srgb, var(--color-tinta) 12%, transparent); vertical-align: top; }
 .tabla th:first-child, .tabla td:first-child { padding-left: 0; }
 .tabla th:last-child, .tabla td:last-child { padding-right: 0; }
 .tabla tbody tr { transition: background-color 0.15s; }
@@ -289,9 +357,9 @@ h1, h2, h3, h4 {
 .tabla .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tabla.tabla-media tbody td { vertical-align: middle; }
 
-/* Tarjetas de módulo: la .card de Servicios, en versión enlace */
-a.card { color: inherit; text-decoration: none; }
-.card .ir {
+/* Tarjetas de módulo: la .tarjeta-servicio de Servicios, en versión enlace */
+a.tarjeta-servicio { color: inherit; text-decoration: none; }
+.tarjeta-servicio .ir {
   margin-top: auto;
   padding-top: 10px;
   font-size: 14px;
@@ -301,9 +369,502 @@ a.card { color: inherit; text-decoration: none; }
   align-items: center;
   gap: 8px;
 }
-.card.card-apagada { opacity: 0.55; }
-.card.card-apagada:hover { transform: none; border-color: rgba(245, 243, 236, 0.12); }
-.card.card-apagada:hover .icon-box { background: var(--color-marfil); color: var(--color-tinta); }
+.tarjeta-servicio.card-apagada { opacity: 0.55; }
+.tarjeta-servicio.card-apagada:hover { transform: none; border-color: color-mix(in srgb, var(--color-marfil) 12%, transparent); }
+.tarjeta-servicio.card-apagada:hover .icon-box { background: var(--color-marfil); color: var(--color-tinta); }
 
 /* Panel oscuro (como la tarjeta de agenda de Contacto) */
 .panel-carbon { background: var(--color-carbon); color: var(--color-marfil); }
+
+/* =================================================================== */
+/* Portal: escala de aplicación                                         */
+/* El Marco del portal lleva la clase .portal. Adentro, las primitivas  */
+/* de la landing (.section, .wrap, .h1…) se achican a escala de app.   */
+/* =================================================================== */
+
+/* Foco visible en todo el sitio: 2 px con separación, se ve sin buscarlo. */
+:where(a, button, summary, select, textarea, input[type='checkbox'], input[type='radio'], [role='button'], [role='tab'], [role='switch'], [tabindex]):focus-visible {
+  outline: 2px solid var(--color-bosque);
+  outline-offset: 2px;
+}
+.lateral :where(a, button, select, [tabindex]):focus-visible { outline-color: var(--color-marfil); }
+/* Los componentes de HeroUI, y lo que lleva sus clases (.button, .input, .tabs__tab), marcan el foco
+   con su propio anillo. Sin esto se veían dos: el de HeroUI y este contorno. */
+:is([data-rac], .button, .input, .tabs__tab):focus-visible, [data-rac] :focus-visible { outline: none; }
+
+/* El portal va en negro, como los posteos de @agustin.legales. Adentro de .portal el verde de la
+   marca se redefine a tinta, así cada bg-bosque, text-bosque o border-bosque pasa a negro sin tocar
+   componentes. La web pública, los mails y el PDF firmado siguen en verde bosque. */
+.portal {
+  font-size: 15px;
+  font-family: var(--font-portal);
+  --font-sans: var(--font-portal);
+  --font-heading: var(--font-portal);
+  --color-bosque: var(--color-tinta);
+  --color-bosque-dark: var(--color-grafito);
+  --color-bosque-suave: var(--color-niebla);
+  --color-bosque-claro: var(--color-borde-suave);
+  --radius-control: 12px;
+  --radius-tarjeta: 20px;
+}
+.portal .wrap { max-width: 1240px; padding-inline: 16px; }
+@media (min-width: 900px) { .portal .wrap { padding-inline: 40px; } }
+.portal .section { padding: 24px 0; }
+@media (min-width: 900px) { .portal .section { padding: 32px 0; } }
+
+.portal .h1 { font-size: clamp(28px, 3vw, 36px); line-height: 1.05; letter-spacing: -0.035em; font-weight: 800; }
+.portal .h2 { font-size: clamp(24px, 2.4vw, 30px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 800; }
+.portal .h3 { font-size: 18px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; }
+.portal .stat-label { font-size: 12px; }
+
+/* Volanta: mayúsculas en Archivo expandida, como CONTRATOS PARA TU NEGOCIO en los posteos */
+.p-volanta, .portal .eyebrow { font-family: var(--font-portal); font-size: 12px; font-weight: 600; font-stretch: 125%; letter-spacing: 0.16em; text-transform: uppercase; line-height: 1.4; }
+
+/* Títulos de página en Archivo pesada, con interletra cerrada */
+.p-titulo { font-family: var(--font-heading); font-weight: 800; font-size: clamp(28px, 2.8vw, 38px); line-height: 1.04; letter-spacing: -0.035em; }
+.p-titulo-grande { font-family: var(--font-heading); font-weight: 800; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.02; letter-spacing: -0.04em; }
+
+/* Palabra clave en caja negra, en ángulo recto como en los posteos. En los títulos, lo que antes iba en verde. */
+.resalte, .p-titulo .text-bosque, .p-titulo-grande .text-bosque {
+  background: var(--color-tinta);
+  color: var(--color-marfil);
+  padding: 0 0.14em 0.03em;
+  margin-inline: 0.02em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* Subrayado a mano alzada, como tu negocio en el primer posteo */
+.ondulado {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M3 6.5C40 3 78 8.5 118 5.5S178 3.5 197 5' fill='none' stroke='%236B6553' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") left bottom / 100% 0.2em no-repeat;
+  padding-bottom: 0.14em;
+}
+
+/* Tarjeta de aplicación: papel, filete suave y bordes redondeados como en los posteos */
+.p-tarjeta { background: var(--color-papel); border: 1px solid var(--color-borde-suave); border-radius: 20px; overflow: hidden; }
+.p-tarjeta-cabeza { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--color-separador); }
+@media (min-width: 900px) { .p-tarjeta-cabeza { padding: 18px 24px; } }
+.p-tarjeta-cabeza h2 { font-family: var(--font-heading); font-weight: 700; font-size: 18px; line-height: 1.25; letter-spacing: -0.02em; }
+
+/* Cifras: tira de tarjetas */
+.portal .cifras { background: var(--color-papel); border: 1px solid var(--color-borde-suave); border-radius: 20px; overflow: hidden; }
+.portal .cifra, .portal .cifra + .cifra { padding: 18px 20px; }
+.portal .cifra + .cifra { border-left-color: var(--color-separador); }
+@media (max-width: 719px) { .portal .cifra:nth-child(n+3) { border-top-color: var(--color-separador); } }
+@media (min-width: 720px) and (max-width: 999px) { .portal .cifra:nth-child(n+4) { border-top-color: var(--color-separador); } }
+.portal .cifra-valor { font-weight: 800; font-size: clamp(24px, 2vw, 32px); letter-spacing: -0.03em; }
+
+/* Tablas con el estilo de HeroUI (Table, variante secundaria). Las tablas del portal siguen siendo
+   <table class="tabla"> nativas, con su lectura de filas y columnas y sus campos adentro; el aspecto
+   sale de los mismos tokens que la Table de HeroUI: encabezado en una franja gris redondeada con
+   separadores cortos entre columnas, filas con filete fino y fondo al pasar el cursor. */
+.portal .tabla { border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.portal .tabla thead th {
+  position: relative;
+  background: var(--surface-secondary);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: start;
+  padding: 10px 16px;
+  border-bottom: 0;
+}
+.portal .tabla thead th::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0;
+  top: 50%;
+  width: 1px;
+  height: 16px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: var(--separator);
+  pointer-events: none;
+}
+.portal .tabla thead th:last-child::after { content: none; }
+.portal .tabla thead th:first-child { border-start-start-radius: 16px; border-end-start-radius: 16px; }
+.portal .tabla thead th:last-child { border-start-end-radius: 16px; border-end-end-radius: 16px; }
+.portal .tabla th:first-child, .portal .tabla td:first-child { padding-left: 16px; }
+.portal .tabla th:last-child, .portal .tabla td:last-child { padding-right: 16px; }
+.portal .tabla thead th.num { text-align: end; }
+.portal .tabla tbody td { padding: 12px 16px; border-bottom: 1px solid color-mix(in srgb, var(--separator) 70%, transparent); transition: background-color 0.15s; }
+.portal .tabla tbody tr:last-child td { border-bottom: 0; }
+@media (hover: hover) {
+  .portal .tabla tbody tr:hover td { background: color-mix(in srgb, var(--default) 50%, transparent); }
+}
+.portal .tabla tbody tr.fila-link:hover { background: none; }
+.portal .tabla tbody tr:focus-within td { background: color-mix(in srgb, var(--default) 50%, transparent); }
+
+/* Tarjetas de módulo en claro */
+.portal .tarjeta-servicio { background: var(--color-papel); border-color: var(--color-borde-suave); color: var(--color-tinta); padding: 24px; gap: 10px; border-radius: 20px; }
+.portal .tarjeta-servicio:hover { transform: none; border-color: var(--color-tinta); }
+.portal .tarjeta-servicio .wm { display: none; }
+.portal .tarjeta-servicio .icon-box { width: 44px; height: 44px; border-radius: 12px; background: var(--color-niebla); color: var(--color-tinta); }
+.portal .tarjeta-servicio:hover .icon-box { background: var(--color-tinta); color: var(--color-marfil); }
+.portal .tarjeta-servicio .text-calido { color: var(--color-piedra); }
+.portal .tarjeta-servicio .text-marfil { color: var(--color-tinta); }
+.portal .tarjeta-servicio .ir { color: var(--color-tinta); }
+.portal .tarjeta-servicio.card-apagada:hover { border-color: var(--color-borde-suave); }
+.portal .tarjeta-servicio.card-apagada:hover .icon-box { background: var(--color-niebla); color: var(--color-tinta); }
+
+/* Paneles de acento en tinta, como la tarjeta del chat en los posteos */
+.portal .panel-carbon { background: var(--color-tinta); border-radius: 20px; }
+
+/* Interruptor redondo en el portal */
+.portal [role='switch'] { border-radius: 999px; }
+.portal [role='switch'] > span { border-radius: 999px; }
+
+/* Barra inferior del celular: deja lugar al final de la página */
+@media (max-width: 899px) { .portal-cuerpo { padding-bottom: calc(76px + env(safe-area-inset-bottom)); } }
+
+/* Dentro de cifras, listas y tarjetas la volanta es un dato, no un título: va con mayúscula inicial para leerse rápido. */
+.portal :is(.cifra, li, article, td) .eyebrow { font-size: 12.5px; font-weight: 500; font-stretch: 100%; letter-spacing: 0; text-transform: none; }
+
+/* =================================================================== */
+/* Landing en la línea de los posteos de @agustin.legales.             */
+/* .landing va en la raíz del home. Como .portal, pasa el verde a tinta */
+/* y los títulos a Archivo pesada sin tocar cada componente.           */
+/* =================================================================== */
+.landing {
+  font-family: var(--font-portal);
+  --font-sans: var(--font-portal);
+  --font-heading: var(--font-portal);
+  --color-bosque: var(--color-tinta);
+  --color-bosque-dark: var(--color-grafito);
+  --radius-control: 12px;
+}
+.landing :is(h1, h2, h3, .h1, .h2, .h3) { font-weight: 800; letter-spacing: -0.035em; }
+.landing .eyebrow { font-family: var(--font-portal); font-weight: 600; font-size: 12px; font-stretch: 125%; letter-spacing: 0.16em; }
+/* Frase clave en un bloque: tinta sobre claro (.resalte) y marfil sobre las secciones tinta (.resalte-claro). */
+.landing .resalte-claro { background: var(--color-marfil); color: var(--color-tinta); padding: 0 0.12em 0.04em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* Servicios: tarjetas grafito redondeadas sobre tinta, con el ícono en un círculo marfil como en los posteos. */
+.landing .tarjeta-servicio { background: var(--color-grafito); border: 0; border-radius: 24px; padding: 28px; gap: 12px; }
+.landing .tarjeta-servicio:hover { border-color: transparent; }
+.landing .tarjeta-servicio .wm { font-family: var(--font-portal); font-weight: 800; letter-spacing: -0.04em; top: -6px; right: 14px; color: color-mix(in srgb, var(--color-marfil) 7%, transparent); }
+.landing .tarjeta-servicio .icon-box { width: 64px; height: 64px; border-radius: 50%; background: var(--color-marfil); color: var(--color-tinta); }
+.landing .tarjeta-servicio:hover .icon-box { background: var(--color-marfil); color: var(--color-tinta); transform: scale(1.06); }
+.landing .tarjeta-servicio .text-calido { color: var(--color-lateral-texto); }
+
+/* Proceso: círculos tinta con el ícono en marfil y el número de agua en Archivo. */
+.landing .step-circle { border: 0; background: var(--color-tinta); }
+.landing .step-circle svg { color: var(--color-marfil); }
+.landing .step-badge .wm { font-family: var(--font-portal); font-weight: 800; letter-spacing: -0.04em; }
+/* Con el círculo lleno, el número de agua se asomaba por el borde. */
+.landing .step-badge .wm { display: none; }
+
+/* /landing: la misma página con menos aire entre secciones, para que se recorra rápido. */
+.landing-corta .section { padding: 48px 0; }
+.landing-corta #top { padding-bottom: 40px; }
+@media (min-width: 900px) {
+  .landing-corta .section { padding: 64px 0; }
+  .landing-corta #top { padding-bottom: 48px; }
+}
+
+/* Carita de Tina (components/portal/tina/CaraTina.tsx): parpadea y, mientras piensa, mira a los costados. */
+.tina-ojos { transform-box: fill-box; transform-origin: center; animation: tina-parpadeo 5s infinite; }
+.tina-ojos-pensando { animation: tina-mirar 1.6s ease-in-out infinite, tina-parpadeo 5s infinite; }
+@keyframes tina-parpadeo { 0%, 92%, 100% { scale: 1 1; } 95% { scale: 1 0.12; } }
+@keyframes tina-mirar { 0%, 100% { translate: -2.5px 0; } 50% { translate: 2.5px 0; } }
+@media (prefers-reduced-motion: reduce) { .tina-ojos, .tina-ojos-pensando { animation: none; } }
+
+/* Visor de documentos con comentarios (components/portal/comentarios). La capa de texto de pdf.js va
+   transparente sobre la hoja dibujada, así se puede seleccionar; los resaltes van debajo, en amarillo. */
+.capa-texto { position: absolute; inset: 0; overflow: clip; line-height: 1; text-align: initial; -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 2; }
+.capa-texto :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+.capa-texto span.markedContent { top: 0; height: 0; }
+.capa-texto ::selection { background: rgb(23 58 47 / 0.28); }
+.capa-texto .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: -1; cursor: default; user-select: none; }
+.resalte-comentario { position: absolute; background: rgb(242 193 78 / 0.38); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; transition: background-color 150ms; }
+.resalte-comentario.activo { background: rgb(242 193 78 / 0.75); box-shadow: 0 2px 0 0 rgb(184 134 11); }
+.vista-word .docx-wrapper { background: transparent; padding: 0; }
+/* Lo que el Word no define toma la letra del tema del documento (Calibri si no tiene) y no la del portal.
+   Las letras se resuelven en components/portal/editor/fuentes.ts. */
+.vista-word .docx { font-family: var(--docx-minorHAnsi-font, Calibri), Carlito, sans-serif; font-stretch: normal; letter-spacing: normal; }
+.vista-word .docx-wrapper > section.docx { box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); margin-bottom: 24px; }
+/* Editor de Word (components/portal/editor). Cada párrafo es un campo: el que tiene el cursor se marca al costado. */
+.editor-word .docx p.parrafo-editable { outline: none; cursor: text; white-space: pre-wrap; border-radius: 2px; transition: background-color 120ms; }
+.editor-word .docx p.parrafo-editable:hover { background: rgb(0 0 0 / 0.035); }
+.editor-word .docx p.parrafo-editable:focus { background: rgb(242 193 78 / 0.16); box-shadow: -4px 0 0 0 rgb(224 169 46); }
+.editor-word .docx p.parrafo-fijo { opacity: 0.5; cursor: not-allowed; }
+
+/* =================================================================== */
+/* HeroUI con la marca. Pisa las variables de su tema por defecto con   */
+/* los tokens de arriba. Fuera de capa, así gana sobre las de HeroUI.   */
+/* Solo el tema claro: el portal no tiene modo oscuro.                  */
+/* =================================================================== */
+:root {
+  --background: var(--color-marfil);
+  --foreground: var(--color-tinta);
+  --surface: var(--color-papel);
+  --surface-foreground: var(--color-tinta);
+  --surface-secondary: var(--color-marfil-claro);
+  --surface-tertiary: var(--color-niebla);
+  --overlay: var(--color-papel);
+  --overlay-foreground: var(--color-tinta);
+  --muted: var(--color-piedra);
+  --default: var(--color-niebla);
+  --default-foreground: var(--color-tinta);
+  --accent: var(--color-tinta);
+  --accent-foreground: var(--color-marfil);
+  --success: var(--color-exito);
+  --success-foreground: var(--color-papel);
+  --warning: var(--color-aviso);
+  --warning-foreground: var(--color-papel);
+  --danger: var(--color-peligro);
+  --danger-foreground: var(--color-papel);
+  --field-background: #ffffff;
+  --field-foreground: var(--color-tinta);
+  --field-placeholder: var(--color-piedra);
+  --field-border: var(--color-borde);
+  --field-border-width: 1px;
+  --field-radius: 10px;
+  --border: var(--color-borde-suave);
+  --separator: var(--color-separador);
+  --focus: var(--color-tinta);
+  --link: var(--color-tinta);
+  --radius: 0.625rem;
+}
+
+/* Campos nativos con el estilo de HeroUI. claseInput (components/portal/ui.tsx) les pone .input;
+   acá el selector nativo toma la flecha del Select de HeroUI y las casillas el color de la marca,
+   hasta que cada pantalla pase a los componentes de HeroUI. */
+.portal select.input {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%236B6553' fill-rule='evenodd' d='M2.97 5.47a.75.75 0 0 1 1.06 0L8 9.44l3.97-3.97a.75.75 0 1 1 1.06 1.06l-4.5 4.5a.75.75 0 0 1-1.06 0l-4.5-4.5a.75.75 0 0 1 0-1.06'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 16px;
+  cursor: var(--cursor-interactive, pointer);
+}
+/* Casillas y opciones con el aspecto de HeroUI (su .checkbox__control y .radio__control), sobre el
+   input nativo, así no cambia cómo se usan. Quedan afuera las de los componentes de HeroUI. */
+.portal :is(input[type="checkbox"], input[type="radio"]):not([data-rac] input) {
+  appearance: none;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--color-borde);
+  border-radius: 6px;
+  background: #fff center / 10px 10px no-repeat;
+  cursor: var(--cursor-interactive, pointer);
+  transition: background-color 200ms, border-color 200ms, box-shadow 200ms;
+}
+.portal input[type="radio"]:not([data-rac] input) { border-radius: 9999px; }
+.portal :is(input[type="checkbox"], input[type="radio"]):not([data-rac] input):hover { border-color: var(--color-tinta); }
+.portal input[type="checkbox"]:not([data-rac] input):checked {
+  border-color: var(--color-tinta);
+  background-color: var(--color-tinta);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 18'%3E%3Cpolyline points='1 9 7 14 15 4' fill='none' stroke='%23F5F3EC' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.portal input[type="checkbox"]:not([data-rac] input):indeterminate {
+  border-color: var(--color-tinta);
+  background-color: var(--color-tinta);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' stroke='%23F5F3EC' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.portal input[type="radio"]:not([data-rac] input):checked { border-color: var(--color-tinta); box-shadow: inset 0 0 0 4px #fff; background-color: var(--color-tinta); }
+.portal :is(input[type="checkbox"], input[type="radio"]):not([data-rac] input):disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Selector y Fecha (components/portal/campos.tsx): el mismo alto que los campos de texto. */
+.portal .selector .select__trigger { min-height: 2.5rem; width: 100%; }
+.portal .selector--auto { width: auto; min-width: 12rem; }
+.portal .fecha .date-input-group { height: 2.5rem; width: 100%; }
+/* El calendario se abre fuera de .portal: que el mes no tome la letra de títulos de la web. */
+.calendar__heading { font-family: var(--font-portal); font-weight: 600; }
+
+/* Pestañas (Pestanas y PestanasEnlace en ui.tsx): Tabs de HeroUI con subrayado, del ancho de su
+   texto, alineadas a la izquierda y de 44 px de alto para el dedo. */
+.pestanas .tabs__list { gap: 1.5rem; }
+.pestanas .tabs__tab { width: auto; height: 44px; padding-inline: 0; gap: 0.375rem; font-size: 14px; white-space: nowrap; }
+.pestanas .tabs__tab[data-selected="true"] { color: var(--color-tinta); }
+.pestanas .tabs__tab .tabs__indicator { z-index: 0; }
+.pestanas__cuenta { min-width: 20px; height: 20px; padding-inline: 6px; display: inline-grid; place-items: center; border-radius: 9999px; font-size: 11.5px; font-variant-numeric: tabular-nums; background: var(--color-separador); color: var(--color-piedra); }
+.pestanas .tabs__tab[data-selected="true"] .pestanas__cuenta { background: var(--color-niebla); color: var(--color-tinta); }
+
+/* Avisos (Aviso en ui.tsx): Alert de HeroUI con borde suave en lugar de sombra, como las tarjetas. */
+.portal .aviso { border: 1px solid var(--color-borde-suave); box-shadow: none; border-radius: var(--radius-control); }
+.portal .aviso.alert--danger { border-color: var(--color-peligro-borde); background: var(--color-peligro-suave); }
+
+/* Con solo la barra de íconos (sin el panel de la sección) el contenido usa más ancho. */
+@media (min-width: 900px) {
+  .portal[data-panel="cerrado"] .wrap { max-width: 1440px; }
+}
+
+/* =================================================================== */
+/* Home: vitrina del portal (components/home)                          */
+/* =================================================================== */
+
+.vitrina { padding: 56px 0 72px; }
+@media (min-width: 900px) { .vitrina { padding: 72px 0 112px; } }
+.vitrina-pestanas {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-inline: -20px;
+  padding: 2px 20px;
+}
+@media (min-width: 1100px) {
+  .vitrina-pestanas { justify-content: center; overflow: visible; margin-inline: 0; padding-inline: 0; }
+}
+.vitrina-pestana {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  height: 42px;
+  padding: 0 15px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--color-tinta) 18%, transparent);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.vitrina-pestana:hover { border-color: var(--color-tinta); }
+.vitrina-pestana.activa { background: var(--color-bosque); border-color: var(--color-bosque); color: var(--color-marfil); }
+.vitrina-pestana:focus-visible { outline: 2px solid var(--color-bosque); outline-offset: 2px; }
+.vitrina-progreso {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: var(--color-bosque-claro);
+  transform-origin: left;
+  animation: vitrina-avance linear forwards;
+}
+@keyframes vitrina-avance { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes vitrina-entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.vitrina-texto, .vitrina-maqueta { animation: vitrina-entra 0.45s ease-out both; }
+.vitrina-maqueta { animation-delay: 60ms; }
+@media (prefers-reduced-motion: reduce) {
+  .vitrina-texto, .vitrina-maqueta, .vitrina-progreso { animation: none; }
+}
+
+/* Maqueta: ventana del portal con barra, lateral tinta y hoja papel */
+.maqueta {
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--color-papel);
+  border: 1px solid var(--color-borde-suave);
+  box-shadow: var(--shadow-relieve);
+  font-family: var(--font-portal);
+  color: var(--color-tinta);
+  font-size: 13px;
+  user-select: none;
+}
+.maqueta-barra { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; background: var(--color-niebla); border-bottom: 1px solid var(--color-borde-suave); }
+.maqueta-punto { width: 9px; height: 9px; border-radius: 50%; background: var(--color-calido); opacity: 0.6; }
+.maqueta-url { margin-left: 10px; font-size: 11px; color: var(--color-piedra); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.maqueta-cuerpo { display: grid; grid-template-columns: 1fr; min-height: 360px; }
+@media (min-width: 720px) { .maqueta-cuerpo { grid-template-columns: 60px 1fr; } }
+.maqueta-lateral { display: none; }
+@media (min-width: 720px) {
+  .maqueta-lateral { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px; background: var(--color-tinta); color: var(--color-lateral-tenue); }
+}
+.maqueta-marca { font-weight: 800; font-size: 13px; letter-spacing: -0.04em; color: var(--color-marfil); padding-bottom: 10px; }
+.maqueta-item { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 50px; padding: 6px 0 5px; border-radius: 9px; font-size: 8.5px; font-weight: 600; }
+.maqueta-item.activo { background: var(--color-grafito); color: var(--color-marfil); }
+.maqueta-hoja { display: flex; flex-direction: column; gap: 12px; padding: 18px 18px 16px; background: var(--color-marfil); min-width: 0; }
+
+.m-eyebrow { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--color-piedra); }
+.m-titulo { font-weight: 800; font-size: clamp(17px, 2vw, 21px); letter-spacing: -0.035em; line-height: 1.15; }
+.m-resalte { background: var(--color-tinta); color: var(--color-marfil); padding: 0 0.14em 0.03em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.m-cifras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--color-borde-suave); border-radius: 12px; background: var(--color-papel); overflow: hidden; }
+@media (min-width: 560px) { .m-cifras { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; } }
+.m-cifra-celda { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; border-left: 1px solid var(--color-separador); }
+.m-cifra-celda:first-child { border-left: 0; }
+@media (max-width: 559px) { .m-cifra-celda:nth-child(2n+1) { border-left: 0; } .m-cifra-celda:nth-child(n+3) { border-top: 1px solid var(--color-separador); } }
+.m-cifra-num { font-weight: 800; font-size: 16px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.m-tabla-cabeza, .m-tabla-fila { display: grid; grid-template-columns: minmax(0, 1fr) 44px 78px; gap: 10px; align-items: center; padding: 8px 12px; font-size: 12px; }
+.m-tabla-cabeza { font-size: 10.5px; font-weight: 600; color: var(--color-piedra); border-bottom: 1px solid var(--color-borde-suave); }
+.m-tabla-fila + .m-tabla-fila { border-top: 1px solid var(--color-separador); }
+.m-auditoria { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--color-borde-suave); background: var(--color-marfil-claro); }
+.m-subtitulo { font-size: 11px; font-weight: 600; color: var(--color-piedra); }
+.m-tarjeta { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--color-papel); border: 1px solid var(--color-borde-suave); border-radius: 12px; min-width: 0; }
+.m-fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--color-separador); }
+.m-fila:last-child { border-bottom: 0; padding-bottom: 0; }
+.m-numero { font-variant-numeric: tabular-nums; }
+.m-pastilla { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 8px; border-radius: 9999px; font-size: 10.5px; font-weight: 600; white-space: nowrap; background: var(--color-niebla); color: var(--color-piedra); }
+.m-pastilla.m-ok { background: var(--color-exito-suave); color: var(--color-exito); }
+.m-pastilla.m-aviso { background: var(--color-aviso-suave); color: var(--color-aviso); }
+.m-pastilla.m-peligro { background: var(--color-peligro-suave); color: var(--color-peligro); }
+.m-pastilla.m-tinta { background: var(--color-tinta); color: var(--color-marfil); }
+.m-punto { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--color-calido); }
+.m-punto.m-ok { background: var(--color-exito); }
+.m-punto.m-aviso { background: var(--color-aviso); }
+.m-punto.m-peligro { background: var(--color-peligro); }
+.m-boton { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; height: 28px; padding: 0 12px; border-radius: 8px; background: var(--color-tinta); color: var(--color-marfil); font-size: 11.5px; font-weight: 600; }
+.m-boton-claro { background: var(--color-papel); color: var(--color-tinta); border: 1px solid var(--color-borde-suave); }
+.m-linea-tiempo { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.m-linea-tiempo li { display: grid; grid-template-columns: 38px 1fr; gap: 8px; }
+.m-documento { gap: 9px; }
+.m-renglon { display: block; height: 7px; border-radius: 4px; background: var(--color-niebla); }
+.m-resaltado { background: rgb(242 193 78 / 0.45); }
+.m-comentario { display: flex; gap: 6px; font-size: 12px; padding: 8px 10px; border-radius: 10px; background: var(--color-niebla); }
+.m-respuesta { gap: 6px; background: var(--color-bosque-suave); }
+.m-cifra { font-weight: 800; font-size: 40px; letter-spacing: -0.04em; line-height: 1; }
+.m-medidor { width: 100%; height: 6px; border-radius: 9999px; background: var(--color-niebla); overflow: hidden; }
+.m-medidor span { display: block; height: 100%; background: var(--color-bosque); border-radius: 9999px; }
+.m-campana { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px; border-radius: 9999px; background: var(--color-tinta); color: var(--color-marfil); font-size: 11px; font-weight: 700; }
+.m-push { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--color-papel); border: 1px solid var(--color-borde-suave); box-shadow: var(--shadow-suave); font-size: 12px; }
+.m-push-icono { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; background: var(--color-tinta); color: var(--color-marfil); font-weight: 800; letter-spacing: -0.04em; }
+.m-abogado { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px 5px 5px; border-radius: 9999px; background: var(--color-papel); border: 1px solid var(--color-borde-suave); }
+.m-avatar { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0; background: var(--color-bosque); color: var(--color-marfil); font-size: 10.5px; font-weight: 700; }
+.m-pasos { display: flex; flex-wrap: wrap; gap: 6px; }
+.m-paso { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 9999px; font-size: 11px; font-weight: 600; background: var(--color-niebla); color: var(--color-piedra); }
+.m-paso.hecho { background: var(--color-exito-suave); color: var(--color-exito); }
+.m-paso.actual { background: var(--color-tinta); color: var(--color-marfil); }
+
+/* Maqueta de Clientes: línea de tiempo con la que se puede interactuar */
+.mq-desliza { overflow-x: auto; margin-inline: -4px; padding-inline: 4px; }
+.mq-tabla { --mq-col: 112px; min-width: 500px; }
+@media (min-width: 720px) { .mq-tabla { --mq-col: 132px; } }
+.mq-fila-meses { display: grid; grid-template-columns: var(--mq-col) 1fr; border-bottom: 1px solid var(--color-borde-suave); }
+.mq-mes { padding: 6px 0 12px 4px; border-left: 1px solid var(--color-separador); font-size: 10px; font-weight: 600; color: var(--color-piedra); white-space: nowrap; }
+.mq-hoy-rotulo { position: absolute; bottom: 1px; transform: translateX(-50%); font-size: 9px; font-weight: 700; line-height: 1; color: var(--color-peligro); }
+.mq-hoy-linea { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed color-mix(in srgb, var(--color-peligro) 55%, transparent); z-index: 1; pointer-events: none; }
+.mq-col-nombre { position: sticky; left: 0; z-index: 4; padding-right: 8px; }
+.mq-fila { display: grid; grid-template-columns: var(--mq-col) 1fr; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--color-separador); cursor: pointer; transition: background 0.15s; }
+.mq-fila .mq-col-nombre { background: var(--color-marfil); padding-left: 2px; transition: background 0.15s; }
+.mq-fila:hover, .mq-fila:hover .mq-col-nombre { background: color-mix(in srgb, var(--color-niebla) 55%, var(--color-marfil)); }
+.mq-fila.abierta, .mq-fila.abierta .mq-col-nombre { background: var(--color-niebla); }
+.mq-fila.abierta .mq-col-nombre { padding-left: 9px; box-shadow: inset 3px 0 0 var(--color-tinta); align-self: stretch; }
+.mq-fila:focus-visible { outline: 2px solid var(--color-tinta); outline-offset: -2px; }
+.mq-contrato { position: absolute; top: 2px; height: 20px; display: flex; overflow: hidden; border-radius: 6px; background: var(--color-tinta); color: var(--color-marfil); }
+.mq-contrato.abierto-der { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.mq-contrato.pendiente { background: transparent; border: 1.5px dashed var(--color-tinta); color: var(--color-tinta); }
+.mq-onboarding { flex-shrink: 0; background: var(--color-exito); }
+.mq-contrato-texto { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px; font-size: 10px; font-weight: 600; white-space: nowrap; }
+.mq-etiqueta { position: absolute; top: 3px; height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: 9999px; font-size: 9.5px; font-weight: 600; white-space: nowrap; }
+.mq-etiqueta.m-peligro { background: var(--color-peligro-suave); color: var(--color-peligro); }
+.mq-etiqueta.m-neutro { background: var(--color-niebla); color: var(--color-piedra); }
+.mq-marca { position: absolute; z-index: 3; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; transform: translate(-50%, -50%); border-radius: 9999px; cursor: pointer; }
+.mq-marca:hover, .mq-marca:focus-visible { background: color-mix(in srgb, var(--color-tinta) 10%, transparent); outline: none; }
+.mq-forma { display: inline-block; width: 8px; height: 8px; flex-shrink: 0; }
+.mq-reunion { border-radius: 50%; background: var(--color-tinta); }
+.mq-agendada { border-radius: 50%; border: 1.6px solid var(--color-tinta); background: var(--color-marfil); }
+.mq-pagada { transform: rotate(45deg); background: var(--color-exito); width: 7px; height: 7px; }
+.mq-vencida { transform: rotate(45deg); background: var(--color-peligro); width: 7px; height: 7px; }
+.mq-caso { position: absolute; z-index: 2; height: 5px; border-radius: 9999px; background: var(--color-aviso); cursor: pointer; }
+.mq-caso.cerrado { background: var(--color-calido); }
+.mq-caso:focus-visible { outline: 2px solid var(--color-tinta); outline-offset: 2px; }
+.mq-caso-muestra { display: inline-block; width: 16px; height: 5px; border-radius: 9999px; background: var(--color-aviso); }
+.mq-cartel { position: absolute; z-index: 6; pointer-events: none; transform: translateX(-50%); padding: 5px 9px; border-radius: 9px; background: var(--color-tinta); color: var(--color-marfil); width: max-content; max-width: 190px; line-height: 1.25; box-shadow: 0 8px 20px -8px rgba(27, 31, 27, 0.5); animation: mq-cartel 0.15s ease-out; }
+.mq-cartel.izquierda { transform: translateX(-10px); }
+.mq-cartel.derecha { transform: translateX(calc(-100% + 10px)); }
+@keyframes mq-cartel { from { opacity: 0; } to { opacity: 1; } }
+.mq-leyenda { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 10.5px; color: var(--color-piedra); }
+.mq-leyenda > span { display: inline-flex; align-items: center; gap: 5px; }
+@media (prefers-reduced-motion: reduce) { .mq-cartel { animation: none; } }
+
+/* Avisos flotantes (components/portal/avisar.tsx). En el celular van arriba de la barra inferior. */
+@media (width < 900px) {
+  .toast-region--bottom { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}

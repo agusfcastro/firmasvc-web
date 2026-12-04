@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from '../Button';
 import { supabase } from './supabase';
-import { navegar } from './navegacion';
-import { Aviso, Campo, claseInput } from './ui';
+import { navegar, marcarSalida } from './navegacion';
+import { Aviso, Campo, claseInput } from '../uiClasica';
 import { LayoutAcceso } from './LayoutAcceso';
 import { QrMarca } from './QrMarca';
 import type { EstadoSesion } from './useSesion';
@@ -70,8 +70,8 @@ export const SegundoFactor: React.FC<{ estado: EstadoSesion }> = ({ estado }) =>
 
   return (
     <LayoutAcceso>
-      <p className="eyebrow text-piedra mb-4">Verificación en dos pasos</p>
-      <h1 className="h2 mb-3">
+      <p className="text-[13px] font-medium text-piedra mb-2">Verificación en dos pasos</p>
+      <h1 className="p-titulo-grande mb-3">
         {registrada ? (
           <>
             Ingresá tu <span className="text-bosque">código</span>
@@ -92,13 +92,13 @@ export const SegundoFactor: React.FC<{ estado: EstadoSesion }> = ({ estado }) =>
         <div className="mb-8">
           {alta ? (
             <>
-              <QrMarca texto={alta.uri} etiqueta="Código QR para la app autenticadora" className="w-56 h-56 shadow-[0_1px_4px_rgba(27,31,27,0.15)] rounded-[10px]" />
+              <QrMarca texto={alta.uri} etiqueta="Código QR para la app autenticadora" className="w-56 h-56 shadow-hoja rounded-[10px]" />
               <p className="mt-4 text-xs text-piedra leading-relaxed">
                 ¿No podés escanear? Cargá esta clave a mano: <span className="font-mono text-tinta break-all select-all">{alta.secreto}</span>
               </p>
             </>
           ) : (
-            !error && <p className="eyebrow text-piedra animate-pulse">Preparando el código QR</p>
+            !error && <p className="text-[13px] text-piedra animate-pulse">Preparando el código QR</p>
           )}
         </div>
       )}
@@ -126,7 +126,8 @@ export const SegundoFactor: React.FC<{ estado: EstadoSesion }> = ({ estado }) =>
         type="button"
         className="mt-6 text-sm underline underline-offset-4 hover:text-bosque"
         onClick={async () => {
-          await supabase?.auth.signOut();
+          marcarSalida();
+          await supabase?.auth.signOut({ scope: 'local' });
           navegar('/portal/ingresar');
         }}
       >
@@ -134,7 +135,7 @@ export const SegundoFactor: React.FC<{ estado: EstadoSesion }> = ({ estado }) =>
       </button>
 
       {registrada && (
-        <p className="mt-12 pt-6 text-xs text-piedra leading-relaxed" style={{ borderTop: '1px solid rgba(27,31,27,0.15)' }}>
+        <p className="mt-12 pt-6 text-xs text-piedra leading-relaxed border-t border-tinta/15">
           ¿Perdiste el celular? En Supabase, en Authentication › Users, abrí tu usuario y borrá el factor. Al volver a entrar te pide registrar la app de nuevo.
         </p>
       )}

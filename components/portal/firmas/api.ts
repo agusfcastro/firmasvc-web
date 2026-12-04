@@ -31,8 +31,12 @@ export interface Sobre {
   final_ruta: string | null;
   final_sha256: string | null;
   error_sellado: string | null;
+  /** Persona del equipo a la que corresponde el contrato. Sin la migración 0064 no viene. */
+  equipo_miembro_id?: string | null;
+  /** Fecha en que termina el contrato de esa persona, AAAA-MM-DD. No es el plazo para firmar. Sin la migración 0068 no viene. */
+  contrato_vence_el?: string | null;
   /** Sin la migración 0027 no viene y se toma como mail. */
-  entrega?: 'mail' | 'enlace';
+  entrega?: 'mail' | 'enlace' | 'portal';
   /** Sello de tiempo en BFA. Sin la migración 0031 no viene. */
   bfa_recibo?: string | null;
   bfa_bloque?: number | null;
@@ -133,6 +137,7 @@ export const ROTULO_EVENTO: Record<string, string> = {
   firma_rechazada: 'Rechazó',
   sobre_rechazado: 'Cerrado por rechazo',
   sobre_vencido: 'Venció el plazo',
+  plazo_extendido: 'Se extendió el plazo',
   sobre_anulado: 'Anulado',
   documento_descargado: 'Descargó el documento',
   sellado_fallido: 'Falló el armado del PDF firmado',
