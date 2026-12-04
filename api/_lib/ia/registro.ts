@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export type AgenteIa = 'tina' | 'analisis_clasificacion' | 'analisis_venta' | 'borradores_comentarios';
+export type AgenteIa = 'tina' | 'analisis_clasificacion' | 'analisis_venta' | 'chat_analisis' | 'borradores_comentarios';
 
 /** La versión de un prompt es la huella de su texto: si el prompt cambia, la versión cambia sola. */
 export function huellaPrompt(...partes: unknown[]): string {
@@ -23,7 +23,7 @@ export interface Corrida {
   versionPrompt: string;
   modelo?: string | null;
   organizacionId?: string | null;
-  referencia?: { tabla: 'tina_conversaciones' | 'interaccion_analisis' | 'asunto_archivos'; id: string } | null;
+  referencia?: { tabla: 'tina_conversaciones' | 'interaccion_analisis' | 'asunto_archivos' | 'chat_analisis'; id: string } | null;
   tokensEntrada?: number;
   tokensSalida?: number;
   costoUsd?: number;

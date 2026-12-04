@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { MessageCircle, RotateCcw, Settings2, Trash2, Upload } from 'lucide-react';
+import { MessageCircle, RotateCcw, Settings2, Sparkles, Trash2, Upload } from 'lucide-react';
 import { Button, claseBotonHero } from '../../Button';
 import { supabase } from '../supabase';
 import { mensajeAmable } from '../errores';
@@ -9,6 +9,8 @@ import { rolDe, type IntegranteEquipo } from '../crm/tipos';
 import { whatsapp } from '../planes';
 import type { BaseEquipo } from './EquipoApp';
 import { fechaLarga, isoLocal } from './tipos';
+import { AnalisisChat } from './AnalisisChat';
+import { analisisDeLaDireccion, etiquetasDe, olvidarAnalisisDeLaDireccion, type AnalisisListado, type PendienteLegal } from './analisisChatDatos';
 import {
   ZONAS,
   armarContenido,
@@ -31,7 +33,10 @@ import {
  * Hoy los chats entran con la exportación de WhatsApp; cuando se conecte el
  * número o Go High Level, llegan solos y se miden igual. Las cifras las
  * calcula la base. No se mide a qué hora trabaja cada uno.
- * /portal/equipo/atencion
+ * En Eminent, Claude analiza cada chat (0083): quien lidera ve la banda de
+ * atención de cada uno y abre el informe (AnalisisChat). FIRMA revisa lo
+ * legal antes de que lo vea la empresa.
+ * /portal/equipo/atencion            ?analisis=<id> abre un informe
  */
 
 const PERIODOS = [
@@ -71,7 +76,7 @@ const normal = (s: string) =>
     .trim();
 
 export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
-  const { orgId, equipo, lidera, yo, soloLectura, recargar: recargarEquipo } = base;
+  const { orgId, equipo, lidera, yo, soloLectura, esAdmin, cambiarOrg, recargar: recargarEquipo } = base;
   const [dias, setDias] = useState(30);
   const [resumen, setResumen] = useState<ResumenChats[]>([]);
   const [chats, setChats] = useState<ChatListado[]>([]);
@@ -84,13 +89,25 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
   const [aviso, setAviso] = useState<{ texto: string; deshacer?: ChatHecho } | null>(null);
   const [subir, setSubir] = useState(false);
   const [verAjustes, setVerAjustes] = useState(false);
+  /** Análisis de Claude por chat (0083), solo para quien lidera. */
+  const [analisis, setAnalisis] = useState<Map<string, AnalisisListado>>(new Map());
+  const [analiza, setAnaliza] = useState(false);
+  const [pendientesFirma, setPendientesFirma] = useState<PendienteLegal[]>([]);
+  const [abierto, setAbierto] = useState<string | null>(analisisDeLaDireccion);
+  const [pidiendo, setPidiendo] = useState<string | null>(null);
+
+  // El informe que pidió la dirección (un aviso, o el pase a otra empresa) se abre una vez:
+  // al cambiar de empresa la pantalla se vuelve a armar y no tiene que reabrirlo.
+  useEffect(() => {
+    olvidarAnalisisDeLaDireccion();
+  }, []);
 
   const cargar = useCallback(async () => {
     if (!supabase) return;
     setCargando(true);
     const hasta = new Date(Date.now() + 86_400_000);
     const desde = new Date(Date.now() - dias * 86_400_000);
-    const [r, m, a, c] = await Promise.all([
+    const [r, m, a, c, an, f, p] = await Promise.all([
       supabase.rpc('chat_resumen', { p_org: orgId, p_desde: desde.toISOString(), p_hasta: hasta.toISOString() }),
       supabase
         .from('interaccion_chat_metricas')
@@ -101,8 +118,11 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
         .limit(2000),
       supabase.rpc('chat_ajustes_de', { org: orgId }),
       supabase.from('crm_clientes').select('id, nombre').eq('organizacion_id', orgId).order('nombre').limit(5000),
+      lidera ? supabase.rpc('chat_analisis_listado', { p_org: orgId, p_desde: desde.toISOString(), p_hasta: hasta.toISOString() }) : Promise.resolve({ data: [], error: null }),
+      lidera ? supabase.rpc('tiene_funcionalidad', { org: orgId, clave: 'analisis_chats' }) : Promise.resolve({ data: false, error: null }),
+      esAdmin ? supabase.rpc('chat_analisis_pendientes') : Promise.resolve({ data: [], error: null }),
     ]);
-    const fallo = r.error ?? m.error ?? a.error;
+    const fallo = r.error ?? m.error ?? a.error ?? an.error;
     setError(fallo ? mensajeAmable(fallo) : null);
     setResumen((r.data as ResumenChats[]) ?? []);
     const metricas = (m.data as MetricaChat[]) ?? [];
@@ -112,13 +132,33 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
     setChats(metricas.map((x) => ({ ...x, titulo: porId.get(x.interaccion_id)?.titulo ?? null, cliente_id: porId.get(x.interaccion_id)?.cliente_id ?? null })));
     if (a.data) setAjustes({ ...AJUSTES_BASE, ...(a.data as AjustesChats) });
     setClientes((c.data as { id: string; nombre: string }[]) ?? []);
+    setAnalisis(new Map(((an.data as AnalisisListado[]) ?? []).map((x) => [x.interaccion_id, x])));
+    setAnaliza(Boolean(f.data));
+    setPendientesFirma((p.data as PendienteLegal[]) ?? []);
     setCargado(true);
     setCargando(false);
-  }, [orgId, dias]);
+  }, [orgId, dias, lidera, esAdmin]);
 
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  /** Pide el análisis de un chat que no lo tiene (subido antes de que existiera, o que falló). */
+  async function analizar(interaccion: string) {
+    if (!supabase) return;
+    setPidiendo(interaccion);
+    const { error: e } = await supabase.rpc('chat_analisis_solicitar', { p_interaccion: interaccion });
+    setPidiendo(null);
+    if (e) return setError(mensajeAmable(e));
+    setAviso({ texto: 'Pedimos el análisis del chat. Suele tardar unos minutos.' });
+    await cargar();
+  }
+
+  function cerrarInforme(mensaje?: string) {
+    olvidarAnalisisDeLaDireccion();
+    setAbierto(null);
+    if (mensaje) setAviso({ texto: mensaje });
+  }
 
   // Lo que acaba de pasar se ve siempre, aunque se haya actuado más abajo en la pantalla.
   useEffect(() => {
@@ -155,6 +195,9 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
   const sinResp = chats.reduce((s, c) => s + c.sin_respuesta, 0);
   const nombreDe = (id: string | null) => equipo.find((m) => m.id === id)?.nombre ?? 'Sin persona';
   const clienteDe = (id: string | null) => (id ? clientes.find((c) => c.id === id)?.nombre ?? null : null);
+  const nombreChat = (c: ChatListado) => clienteDe(c.cliente_id) ?? c.titulo?.replace(/^WhatsApp con /, '') ?? 'Chat';
+  const otrasEmpresas = pendientesFirma.filter((x) => x.organizacion_id !== orgId);
+  const deEstaEmpresa = pendientesFirma.find((x) => x.organizacion_id === orgId);
 
   if (!cargado)
     return (
@@ -162,6 +205,21 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
         Cargando…
       </p>
     );
+
+  if (abierto && lidera) {
+    const chat = chats.find((c) => analisis.get(c.interaccion_id)?.analisis_id === abierto);
+    return (
+      <AnalisisChat
+        analisisId={abierto}
+        esStaff={esAdmin}
+        puedePedir={lidera && !soloLectura}
+        personaDe={(id) => (id ? nombreDe(id) : null)}
+        cliente={chat ? nombreChat(chat) : null}
+        alVolver={cerrarInforme}
+        alCambiar={() => void cargar()}
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -196,6 +254,39 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
           <button type="button" className="underline font-semibold" onClick={() => void cargar()}>
             Reintentar
           </button>
+        </Aviso>
+      )}
+      {esAdmin && !soloLectura && pendientesFirma.length > 0 && (
+        <Aviso tipo="info">
+          Hay chats con promesas o señales de conflicto que esperan tu revisión.{' '}
+          {deEstaEmpresa && (
+            <button type="button" className="underline font-semibold" onClick={() => setAbierto(deEstaEmpresa.primero)}>
+              {deEstaEmpresa.pendientes === 1 ? 'Revisar el de esta empresa' : `Revisar los ${deEstaEmpresa.pendientes} de esta empresa`}
+            </button>
+          )}
+          {otrasEmpresas.length > 0 && (
+            <>
+              {deEstaEmpresa ? ' · Otras empresas: ' : 'Empresas: '}
+              {otrasEmpresas.map((x, i) => (
+                <React.Fragment key={x.organizacion_id}>
+                  {i > 0 && ', '}
+                  <button
+                    type="button"
+                    className="underline font-semibold"
+                    onClick={() => {
+                      // Al cambiar de empresa la pantalla se vuelve a armar y abre el informe desde la dirección.
+                      const url = new URL(window.location.href);
+                      url.searchParams.set('analisis', x.primero);
+                      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+                      cambiarOrg?.(x.organizacion_id);
+                    }}
+                  >
+                    {x.nombre} ({x.pendientes})
+                  </button>
+                </React.Fragment>
+              ))}
+            </>
+          )}
         </Aviso>
       )}
       {aviso && (
@@ -335,39 +426,75 @@ export const Atencion: React.FC<{ base: BaseEquipo }> = ({ base }) => {
           </div>
         ) : (
           <ul>
-            {chats.slice(0, 50).map((c) => (
-              <li key={c.interaccion_id} className="px-5 py-3 border-b border-separador last:border-0 flex flex-wrap items-center gap-x-6 gap-y-1.5">
-                <div className="min-w-[220px] flex-1">
-                  <p className="font-semibold text-[14px]">{clienteDe(c.cliente_id) ?? c.titulo?.replace(/^WhatsApp con /, '') ?? 'Chat'}</p>
-                  <p className="text-[12.5px] text-piedra">
-                    {nombreDe(c.equipo_miembro_id)} · {fecha(c.desde)}
-                    {fecha(c.hasta) !== fecha(c.desde) ? ` al ${fecha(c.hasta)}` : ''} · {c.mensajes_equipo + c.mensajes_cliente} mensajes
-                  </p>
-                </div>
-                <span className="text-[13px] tabular-nums">Primera respuesta: {duracionCorta(c.primera_respuesta_seg)}</span>
-                <span className="text-[13px] tabular-nums">Típica: {duracionCorta(mediana(c.esperas_seg ?? []))}</span>
-                {c.sin_respuesta > 0 && <Etiqueta tono="alerta">{c.sin_respuesta === 1 ? 'Un mensaje sin respuesta' : `${c.sin_respuesta} sin respuesta`}</Etiqueta>}
-                {c.seguimientos > 0 && <Etiqueta tono="bosque">{c.seguimientos === 1 ? 'Hizo seguimiento' : `${c.seguimientos} seguimientos`}</Etiqueta>}
-                {c.termina_en === 'cliente' && c.sin_respuesta === 0 && <Etiqueta>Le toca al equipo</Etiqueta>}
-                {puedeBorrar(c.equipo_miembro_id) && (
-                  <button
-                    type="button"
-                    className={claseBotonHero('ghost', 'sm', false, true)}
-                    aria-label={`Borrar el chat con ${clienteDe(c.cliente_id) ?? c.titulo?.replace(/^WhatsApp con /, '') ?? 'este contacto'}`}
-                    title="Borrar este chat"
-                    onClick={() => void borrar({ interaccion_id: c.interaccion_id, nombre: clienteDe(c.cliente_id) ?? c.titulo?.replace(/^WhatsApp con /, '') ?? 'este contacto' }, true)}
-                  >
-                    <Trash2 size={15} aria-hidden="true" />
-                  </button>
-                )}
-              </li>
-            ))}
+            {chats.slice(0, 50).map((c) => {
+              const an = analisis.get(c.interaccion_id);
+              const puedeAnalizar = lidera && !an && analiza && !soloLectura && c.mensajes_equipo > 0 && c.mensajes_cliente > 0;
+              return (
+                <li key={c.interaccion_id} className="px-5 py-3 border-b border-separador last:border-0 flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5">
+                    <div className="min-w-[220px] flex-1">
+                      <p className="font-semibold text-[14px]">{nombreChat(c)}</p>
+                      <p className="text-[12.5px] text-piedra">
+                        {nombreDe(c.equipo_miembro_id)} · {fecha(c.desde)}
+                        {fecha(c.hasta) !== fecha(c.desde) ? ` al ${fecha(c.hasta)}` : ''} · {c.mensajes_equipo + c.mensajes_cliente} mensajes
+                      </p>
+                    </div>
+                    <span className="text-[13px] tabular-nums">Primera respuesta: {duracionCorta(c.primera_respuesta_seg)}</span>
+                    <span className="text-[13px] tabular-nums">Típica: {duracionCorta(mediana(c.esperas_seg ?? []))}</span>
+                    {c.sin_respuesta > 0 && <Etiqueta tono="alerta">{c.sin_respuesta === 1 ? 'Un mensaje sin respuesta' : `${c.sin_respuesta} sin respuesta`}</Etiqueta>}
+                    {c.seguimientos > 0 && <Etiqueta tono="bosque">{c.seguimientos === 1 ? 'Hizo seguimiento' : `${c.seguimientos} seguimientos`}</Etiqueta>}
+                    {c.termina_en === 'cliente' && c.sin_respuesta === 0 && <Etiqueta>Le toca al equipo</Etiqueta>}
+                    {puedeBorrar(c.equipo_miembro_id) && (
+                      <button
+                        type="button"
+                        className={claseBotonHero('ghost', 'sm', false, true)}
+                        aria-label={`Borrar el chat con ${nombreChat(c)}`}
+                        title="Borrar este chat"
+                        onClick={() => void borrar({ interaccion_id: c.interaccion_id, nombre: nombreChat(c) }, true)}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  {lidera && an && (
+                    <button
+                      type="button"
+                      className="self-start inline-flex flex-wrap items-center gap-1.5 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+                      onClick={() => setAbierto(an.analisis_id)}
+                      aria-label={`Ver el análisis del chat con ${nombreChat(c)}`}
+                    >
+                      <Sparkles size={14} className="text-piedra" aria-hidden="true" />
+                      {etiquetasDe(an, esAdmin && !soloLectura).map((e) => (
+                        <Etiqueta key={e.texto} tono={e.tono}>
+                          {e.texto}
+                        </Etiqueta>
+                      ))}
+                      <span className="text-[12.5px] underline underline-offset-4">Ver análisis</span>
+                    </button>
+                  )}
+                  {puedeAnalizar && (
+                    <button
+                      type="button"
+                      className={`${claseBotonHero('ghost', 'sm')} self-start`}
+                      disabled={pidiendo === c.interaccion_id}
+                      onClick={() => void analizar(c.interaccion_id)}
+                    >
+                      <Sparkles size={14} aria-hidden="true" /> {pidiendo === c.interaccion_id ? 'Pidiendo…' : 'Analizar con Claude'}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </Bloque>
 
       <p className="text-[12.5px] leading-[1.5] text-piedra max-w-[720px]">
-        El chat se lee en tu navegador y se guarda cifrado por 90 días. Nadie lo lee desde el portal: quedan solo las cifras. No se mide a qué hora trabaja cada persona ni cuándo está conectada, solo cuánto espera el cliente.
+        El chat se lee en tu navegador y se guarda cifrado por 90 días. Nadie lo lee desde el portal: quedan solo las cifras.
+        {analiza
+          ? ' Claude lo lee para el análisis de la atención, sin nombres ni teléfonos, y ese análisis lo ve solo quien lidera el equipo: la persona del chat no. Las promesas y las señales de conflicto las revisa FIRMA antes.'
+          : ''}{' '}
+        No se mide a qué hora trabaja cada persona ni cuándo está conectada, solo cuánto espera el cliente.
       </p>
     </div>
   );

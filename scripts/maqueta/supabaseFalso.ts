@@ -134,7 +134,10 @@ const sesion = { user: { id: PERFIL.id, email: PERFIL.email }, access_token: 'ma
 
 export const supabase: any = {
   from: (t: string) => new Consulta(t),
-  rpc: async (nombre: string) => ({ data: RPC[nombre] ?? null, error: null }),
+  rpc: async (nombre: string, args?: Record<string, unknown>) => {
+    const r = RPC[nombre];
+    return { data: typeof r === 'function' ? (r as (a: Record<string, unknown>) => unknown)(args ?? {}) : (r ?? null), error: null };
+  },
   auth: {
     getSession: async () => ({ data: { session: sesion } }),
     getUser: async () => ({ data: { user: sesion.user } }),

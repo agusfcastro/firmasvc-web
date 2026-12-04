@@ -7,7 +7,7 @@
 import { huellaPrompt } from './registro.js';
 import { partesDelPrompt } from '../tina/prompt.js';
 import { definiciones } from '../tina/herramientas.js';
-import { partesDelAnalizador } from '../analisis/prompt.js';
+import { partesDelAnalizador, promptDelAnalizadorDeChats } from '../analisis/prompt.js';
 
 /**
  * Tina. La parte fija de docs/TINA_SYSTEM_PROMPT.md sin completar y la
@@ -19,3 +19,6 @@ export const versionTina = (): string => huellaPrompt(partesDelPrompt().estatico
 /** Analizador de llamadas. Las dos partes de docs/ANALIZADOR_VENTA.md y la versión del libro de códigos. */
 export const versionAnalizador = (libro: string): string => huellaPrompt(partesDelAnalizador(), libro);
 
+
+/** Analizador de chats (0083). docs/ANALIZADOR_CHATS.md y la versión del libro de códigos. */
+export const versionAnalizadorChat = (libro: string): string => huellaPrompt(promptDelAnalizadorDeChats(), libro);

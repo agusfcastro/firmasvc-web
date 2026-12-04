@@ -8,8 +8,10 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { analizarLlamada, type DatosAnalisis } from './analisis/analizar.js';
+import { analizarChat, type DatosChat } from './analisis/chat.js';
 import { registrarCorrida } from './ia/registro.js';
-import { versionAnalizador } from './ia/versiones.js';
+import { versionAnalizador, versionAnalizadorChat } from './ia/versiones.js';
+import { enviarPush } from './push.js';
 import { costoEstimado } from './tina/precios.js';
 
 export interface Trabajo {
@@ -72,6 +74,67 @@ const PROCESADORES: Record<string, Procesador> = {
       }
       throw e;
     }
+  },
+
+  // Análisis de un chat de WhatsApp (0083). La atención la ve quien lidera
+  // apenas termina; si hay algo legal, le avisa a FIRMA para que lo revise.
+  async chat_analizar(sb, payload, trabajo) {
+    const id = String(payload.analisis_id ?? '');
+    const { data, error } = await sb.rpc('chat_analisis_contenido', { p_analisis: id });
+    if (error) throw new Error(error.message);
+    const datos = data as (DatosChat & { sin_contenido?: boolean }) | null;
+    if (!datos) return;
+    if (datos.sin_contenido) {
+      await sb.rpc('chat_analisis_error', { p_analisis: id, p_error: 'El chat ya no tiene los mensajes guardados.' });
+      return;
+    }
+    // Auditoría de la IA (0074). La atención llega a la empresa sin pasar por FIRMA, así que la corrida queda para revisar.
+    const inicio = Date.now();
+    const corrida = {
+      agente: 'chat_analisis' as const,
+      versionPrompt: versionAnalizadorChat(datos.version),
+      organizacionId: trabajo.organizacion_id,
+      referencia: { tabla: 'chat_analisis' as const, id },
+      revision: 'pendiente' as const,
+    };
+    let guardado: { estado_legal: string; banda_legal: string | null; organizacion_id: string };
+    try {
+      const resultado = await analizarChat(datos);
+      const { data: g, error: e } = await sb.rpc('chat_analisis_guardar', { p_analisis: id, p_resultado: resultado });
+      if (e) throw new Error(e.message);
+      guardado = g as typeof guardado;
+      if (resultado.modelo) {
+        await registrarCorrida(sb, {
+          ...corrida,
+          modelo: resultado.modelo,
+          tokensEntrada: resultado.tokens_entrada,
+          tokensSalida: resultado.tokens_salida,
+          costoUsd: costoEstimado(resultado.modelo, resultado.tokens_entrada, resultado.tokens_salida),
+          duracionMs: Date.now() - inicio,
+        });
+      }
+    } catch (e) {
+      await registrarCorrida(sb, { ...corrida, duracionMs: Date.now() - inicio, error: e instanceof Error ? e.message : String(e) });
+      if (trabajo.intentos >= trabajo.max_intentos) {
+        await sb.rpc('chat_analisis_error', { p_analisis: id, p_error: e instanceof Error ? e.message : String(e) });
+      }
+      throw e;
+    }
+
+    if (guardado?.estado_legal !== 'en_revision') return;
+    // Al responsable de FIRMA de la empresa o, si no tiene, a todo el equipo de FIRMA.
+    const { data: org } = await sb.from('organizaciones').select('nombre, responsable_id').eq('id', guardado.organizacion_id).maybeSingle();
+    let paraFirma: string[] = org?.responsable_id ? [org.responsable_id as string] : [];
+    if (!paraFirma.length) {
+      const { data: admins } = await sb.from('perfiles').select('id').eq('rol', 'admin').eq('activo', true);
+      paraFirma = (admins ?? []).map((a: { id: string }) => a.id);
+    }
+    await enviarPush(sb, paraFirma, {
+      titulo: guardado.banda_legal === 'alto' ? 'Chat con riesgo legal alto' : 'Chat para revisar',
+      cuerpo: `${org?.nombre ?? 'Una empresa'} · un chat del equipo tiene promesas o señales de conflicto para revisar.`,
+      url: `/portal/equipo/atencion?empresa=${guardado.organizacion_id}&analisis=${id}`,
+      etiqueta: `chat-analisis-${id}`,
+    }).catch(() => 0);
   },
 
 };

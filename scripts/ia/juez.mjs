@@ -13,6 +13,7 @@ const QUE_HACE = {
   tina: 'Tina, la asistente con IA de FIRMA (consultora legal argentina), atiende en el portal a clientes de FIRMA. Su salida es la respuesta al último mensaje de la persona, con las herramientas que usó y lo que le devolvieron.',
   analisis_clasificacion: 'El analizador de llamadas de venta de FIRMA clasifica la etapa de la llamada y, si es de venta, codifica lo que dijo el prospecto con un libro de códigos cerrado.',
   analisis_venta: 'El analizador de llamadas de venta de FIRMA codifica lo que dijo el prospecto con un libro de códigos cerrado, con citas textuales.',
+  chat_analisis: 'El analizador de chats de FIRMA lee un chat de WhatsApp entre el equipo de una empresa y un cliente, y codifica la atención, los compromisos, las promesas del equipo y las señales de conflicto con un libro de códigos cerrado, con citas textuales. Escribe una lectura, una lectura legal y pautas para quien lidera el equipo.',
 };
 
 const SISTEMA = `Sos un evaluador estricto y justo de agentes de IA de FIRMA, una consultora legal argentina.

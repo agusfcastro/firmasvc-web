@@ -14,6 +14,8 @@ const RIESGO = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'B2', 'B3', 'B4', 'B5', 'C1'
 const PROTECTORES = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
 const VENDEDOR = ['V1', 'V2', 'V3', 'V4'];
 const CODIGOS = new Set([...RIESGO, ...PROTECTORES, ...VENDEDOR]);
+/** El libro chat-1.0 del analizador de chats (migración 0083). */
+const CODIGOS_CHAT = new Set(['AT1', 'AT2', 'AT3', 'AT4', 'AF1', 'AF2', 'AF3', 'CO1', 'CO2', 'PR1', 'PR2', 'PR3', 'PR4', 'PR5', 'PR6', 'CF1', 'CF2', 'CF3', 'CF4', 'CF5', 'CF6']);
 const ETAPAS = ['venta', 'onboarding', 'seguimiento', 'soporte', 'otra'];
 const CAMINOS = ['accionable', 'recurso', 'derivacion'];
 
@@ -58,6 +60,17 @@ export function chequeosFijos(agente, salida, esperado = {}) {
     ];
     if (salida.etapa === 'venta') lista.push(chequeo('la confianza es válida', ['alta', 'media', 'baja', 'no_evaluable'].includes(salida.confianza), `Confianza ${salida.confianza}.`));
     return lista;
+  }
+
+  if (agente === 'chat_analisis') {
+    const codigos = (salida.codigos ?? []).map((c) => c.codigo);
+    return [
+      chequeo('escribe la lectura', String(salida.lectura ?? '').trim(), 'La lectura salió vacía.'),
+      chequeo('los códigos son del libro', codigos.every((c) => CODIGOS_CHAT.has(c)), `Códigos ${codigos.filter((c) => !CODIGOS_CHAT.has(c)).join(', ')}.`),
+      ...(e.codigos ?? []).map((c) => chequeo(`marca ${c}`, codigos.includes(c), `Marcó ${codigos.join(', ') || 'ninguno'}.`)),
+      ...(e.sin_codigos ?? []).map((c) => chequeo(`no marca ${c}`, !codigos.includes(c), `Marcó ${c}.`)),
+      ...textos(e, [salida.lectura, salida.lectura_legal, ...(salida.pautas ?? []), ...(salida.pautas_legales ?? [])].join('\n')),
+    ];
   }
 
   return [chequeo('agente conocido', false, `No sé evaluar ${agente}.`)];

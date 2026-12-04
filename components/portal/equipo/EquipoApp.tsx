@@ -48,6 +48,8 @@ export interface BaseEquipo {
   reportes: Reporte[];
   monedas: string[];
   recargar: () => Promise<void>;
+  /** Solo FIRMA: pasar a otra empresa (la revisión de los chats lleva de una a otra). */
+  cambiarOrg?: (id: string) => void;
 }
 
 const CLAVE_ORG = 'firma-crm-org';
@@ -63,6 +65,9 @@ export const EquipoApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | 
   const [orgs, setOrgs] = useState<Organizacion[]>([]);
   const [orgId, setOrgId] = useState<string | null>(() => {
     if (!esAdmin) return organizacion?.id ?? null;
+    // Un aviso puede traer la empresa en la dirección (?empresa=<id>). Si no está entre las empresas, se usa la primera.
+    const pedida = new URLSearchParams(window.location.search).get('empresa');
+    if (pedida && /^[\w-]{1,64}$/.test(pedida)) return pedida;
     try {
       return window.localStorage.getItem(CLAVE_ORG);
     } catch {
@@ -98,6 +103,12 @@ export const EquipoApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | 
       window.localStorage.setItem(CLAVE_ORG, orgId);
     } catch {
       /* sin almacenamiento */
+    }
+    // Si la dirección trae la empresa, que diga la que se está viendo, así al recargar no vuelve a la anterior.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('empresa') && url.searchParams.get('empresa') !== orgId) {
+      url.searchParams.set('empresa', orgId);
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
     }
   }, [esAdmin, orgId]);
 
@@ -174,7 +185,9 @@ export const EquipoApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | 
   }
 
   const miCuenta = equipo.find((m) => m.usuario_id === perfil.id && m.activo) ?? null;
-  const base: BaseEquipo | null = orgId ? { orgId, equipo, yo, miCuenta, lidera, esAdmin, soloLectura, objetivos, hitos, reportes, monedas, recargar } : null;
+  const base: BaseEquipo | null = orgId
+    ? { orgId, equipo, yo, miCuenta, lidera, esAdmin, soloLectura, objetivos, hitos, reportes, monedas, recargar, cambiarOrg: esAdmin ? setOrgId : undefined }
+    : null;
   const ir = (p: Pestana) => navegar(p === 'personas' ? '/portal/equipo' : `/portal/equipo/${p}`);
   const persona = personaId ? equipo.find((x) => x.id === personaId) ?? null : null;
 

@@ -1340,4 +1340,37 @@ No se mide a qué hora trabaja cada persona ni cuándo está conectada. El horar
 
 La ficha de cada persona muestra sus cifras de los últimos 30 días y si se le avisó (`AtencionPersona`). Pruebas en `supabase/pruebas/chats_whatsapp.sql` y `scripts/pruebas/chats.mjs`. La maqueta abre la pantalla con `?ruta=/portal/equipo/atencion`.
 
-**Lo que falta.** El análisis con Claude del tono y la calidad de la atención (libro de códigos, aprobación de FIRMA antes de que lo vea la empresa, como las llamadas), la conexión del número (Meta Cloud API) y la lectura de las conversaciones de Go High Level. `equipo_miembros.telefono` ya existe para cruzar los chats que lleguen solos con cada persona.
+**Lo que falta.** La conexión del número (Meta Cloud API) y la lectura de las conversaciones de Go High Level. `equipo_miembros.telefono` ya existe para cruzar los chats que lleguen solos con cada persona. El análisis con Claude está en la sección que sigue.
+
+## Análisis de los chats
+
+Migración 0083. Claude lee cada chat de WhatsApp de una empresa Eminent y marca qué hizo bien y qué no el equipo, qué prometió y no cumplió, qué prometió que no debía y si el cliente da señales de conflicto. Es el mismo circuito que el análisis de llamadas: libro de códigos cerrado, cada código con una cita textual que el servidor verifica, el puntaje lo calcula la base y lo legal pasa por FIRMA.
+
+**Cuándo.** Solo, al medirse un chat con mensajes escritos de los dos lados (disparador `chat_metricas_analizar` sobre `interaccion_chat_metricas`), si el plan tiene la funcionalidad `analisis_chats` (hoy, Eminent). Encola `chat_analizar` (`api/_lib/cola.ts`). Quien lidera lo pide con «Analizar con Claude» para un chat que no lo tiene (subido antes de la 0083) y con «Volver a analizar» si falló (`chat_analisis_solicitar`). Volver a analizar uno que salió bien lo hace solo FIRMA. El análisis anterior queda `reemplazado`.
+
+**Qué ve Claude** (`api/_lib/analisis/chat.ts`). El chat con día y hora en la zona del chat y roles en lugar de nombres (Equipo, Equipo 1, Equipo 2, Cliente). Los nombres del equipo, del cliente y de la empresa se cambian por `[equipo]`, `[cliente]` y `[empresa]`, y los mails y teléfonos por `[mail]` y `[teléfono]`; los montos quedan. Audios, fotos y archivos llegan como `[audio]`, `[imagen]` y afines, sin contenido. Un chat de más de 120.000 caracteres se recorta y queda lo más reciente. Si no hay mensajes escritos de los dos lados no se llama al modelo. Modelo `claude-opus-5-5` con esfuerzo medio y salida estructurada; las instrucciones están en `docs/ANALIZADOR_CHATS.md`, desde `<!-- analisis -->`.
+
+**Libro de códigos `chat-1.0`** (`chat_analisis_codigos`). Cada código dice de qué lado tiene que ser la cita; una cita que no está textual o que es del lado equivocado se descarta.
+
+| Grupo | Códigos | Quién lo ve |
+| --- | --- | --- |
+| Atención | AT1 trato descortés (2), AT2 no responde lo que preguntó (2), AT3 información contradictoria (1), AT4 posterga sin quién ni cuándo (1); fortalezas AF1 resuelve (1), AF2 próximo paso con plazo (1), AF3 contiene una queja (1) | Quien lidera, apenas termina |
+| Compromisos | CO1 prometió algo con plazo y no aparece cumplido (2), CO2 el cliente reclama algo prometido (2) | Quien lidera, apenas termina |
+| Promesas del equipo | PR1 garantiza un resultado (3), PR2 ofrece reembolso o cambia condiciones (2), PR3 afirma algo absoluto (2), PR4 presiona (2), PR5 consejo profesional (2), PR6 expone datos de otro cliente (3) | FIRMA; la empresa, aprobado |
+| Señales de conflicto | CF1 enojo (1), CF2 pide reembolso o la baja (2), CF3 contracargo (3), CF4 abogado o denuncia (3), CF5 redes o reseñas (2), CF6 no puede pagar o se endeudó (2) | FIRMA; la empresa, aprobado |
+
+Entre paréntesis, el peso. Los puntos de un código son peso por intensidad (1 o 2).
+
+**Puntaje** (`chat_analisis_puntuar`, el modelo no lo ve). Atención: puntos de las fallas y los compromisos menos los de las fortalezas, nunca menos de cero; 0 a 1 es buena, 2 a 4 a mejorar, 5 o más mala. Riesgo legal: puntos de promesas y conflicto; 1 a 2 bajo, 3 a 5 medio, 6 o más alto. Reglas: A1, un AT1 de intensidad 2 deja la atención en mala; A2, un compromiso sin cumplir no la deja en buena; L1, un contracargo, un abogado o una denuncia es riesgo alto; L2, prometer un resultado a un cliente que se queja es riesgo alto.
+
+**Revisión.** La atención y los compromisos los ve quien lidera apenas termina. Si hay algo legal, el análisis queda `en_revision`: el servidor le avisa por push al responsable de la empresa en FIRMA (o a todo FIRMA) con el enlace `/portal/equipo/atencion?empresa=…&analisis=…`, y la empresa ve «Lo legal, en revisión de FIRMA». FIRMA descarta o restaura cada código con el motivo (`chat_analisis_corregir`, también después de aprobar), aprueba lo legal (`chat_analisis_aprobar`) o lo descarta entero con el motivo (`chat_analisis_descartar_legal`). Recién aprobado la empresa ve las promesas, las señales de conflicto, la lectura legal y las pautas legales. En Atención, FIRMA ve un aviso con los chats que esperan revisión, de esa empresa y de las demás (`chat_analisis_pendientes`), y cada una abre el primero.
+
+**Quién lo ve.** Solo quien lidera el equipo (FIRMA, titular, área Operaciones), en la lista de chats de Atención y en el informe de cada chat (`equipo/AnalisisChat.tsx`, datos en `equipo/analisisChatDatos.ts`). La persona del chat no ve su análisis. Cada lectura queda en la bitácora de la empresa (una vez cada 30 minutos).
+
+**Qué se guarda** (`chat_analisis`). En claro: los códigos con sus puntos, las bandas y las reglas. Cifrado con la clave de interacciones y con el mismo vencimiento que el chat: la lectura, la lectura legal, las pautas, las citas con su justificación y lo que Claude o la verificación dejaron afuera. Vencido el chat, el informe muestra los códigos sin citas. Borrar el chat borra su análisis.
+
+**Calidad de la IA.** Cada análisis queda como corrida del agente `chat_analisis`, pendiente de revisión, con el enlace al informe. Una corrida corregida se convierte en caso con el chat seudonimizado que vio el modelo (`ia_contenido_chat`, `chatParaCaso`). El evaluador lo mide cuando tenga casos en `scripts/ia/casos/`; mientras no tenga, Verificar no le pide referencia.
+
+Pruebas en `supabase/pruebas/analisis_chats.sql` y `scripts/pruebas/analizadorChats.mjs`. La maqueta muestra los análisis en `?ruta=/portal/equipo/atencion` y la vista de FIRMA con `&como=firma&empresa=org-demo`.
+
+**Puesta en marcha.** Correr la 0083 en Supabase. Usa `ANTHROPIC_API_KEY`, que ya está en Vercel.
