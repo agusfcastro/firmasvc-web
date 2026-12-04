@@ -228,7 +228,7 @@ const Formulario: React.FC<{
           ) : (
             <p className="text-[14px] text-piedra leading-relaxed">
               Al enviarla, FIRMA la revisa y te arma el plan de los primeros 30 días.
-              {(r.equipo ?? []).length > 0 && ` A las ${(r.equipo ?? []).length === 1 ? 'persona' : `${(r.equipo ?? []).length} personas`} del equipo les llega el mail para entrar al portal.`}
+              {(r.equipo ?? []).length > 0 && ((r.equipo ?? []).length === 1 ? ' A la persona de tu equipo le llega el mail para entrar al portal.' : ` A las ${(r.equipo ?? []).length} personas de tu equipo les llega el mail para entrar al portal.`)}
             </p>
           )}
           {errorEnvio && <Aviso tipo="error">{errorEnvio}</Aviso>}
