@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { Bell, BellOff, BellRing, CheckCheck, X } from 'lucide-react';
 import { supabase } from '../supabase';
 import { navegar } from '../navegacion';
+import { Hoja } from '../ventana';
 import { activarPush, desactivarPush, estadoPush, type EstadoPush } from '../push';
 
 /**
@@ -241,23 +242,10 @@ const Dispositivo: React.FC = () => {
 /* ------------------------------------------------------------------ */
 /* Panel                                                                */
 /* ------------------------------------------------------------------ */
-/** Se monta una sola vez, en el marco. En la computadora sale al lado de la barra lateral; en el celular ocupa la pantalla. */
+/** Se monta una sola vez, en el marco. Es un Drawer de HeroUI que sale desde la izquierda, junto a la campana; en el celular ocupa la pantalla. */
 export const PanelAvisos: React.FC = () => {
   const e = useSyncExternalStore(suscribir, () => estado);
-  const cerrarRef = useRef<HTMLButtonElement>(null);
   const cerrar = () => cambiar({ abierto: false });
-
-  useEffect(() => {
-    if (!e.abierto) return;
-    const previo = document.activeElement as HTMLElement | null;
-    cerrarRef.current?.focus();
-    const tecla = (ev: KeyboardEvent) => ev.key === 'Escape' && cerrar();
-    document.addEventListener('keydown', tecla);
-    return () => {
-      document.removeEventListener('keydown', tecla);
-      previo?.focus?.();
-    };
-  }, [e.abierto]);
 
   if (!e.abierto) return null;
   const sinLeer = e.avisos.filter((a) => !a.leido_en);
@@ -269,17 +257,15 @@ export const PanelAvisos: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-[55]" role="dialog" aria-modal="true" aria-label="Avisos">
-      <button type="button" aria-label="Cerrar los avisos" tabIndex={-1} onClick={cerrar} className="absolute inset-0 bg-tinta/40 desk:bg-tinta/20" />
-      <div className="absolute inset-0 desk:inset-auto desk:left-[276px] desk:bottom-4 desk:w-[400px] desk:max-h-[min(640px,calc(100vh-32px))] flex flex-col bg-papel text-tinta desk:rounded-[20px] desk:border desk:border-borde-suave desk:shadow-flotante overflow-hidden">
+    <Hoja etiquetadaPor="titulo-avisos" alCerrar={cerrar} lado="left" className="!p-0 !gap-0 !w-screen !max-w-none desk:!w-[400px] h-full flex flex-col bg-papel text-tinta overflow-hidden">
         <div className="shrink-0 flex items-center gap-2 pl-5 pr-3 h-[60px] border-b border-separador pt-[env(safe-area-inset-top)] box-content desk:pt-0">
-          <h2 className="flex-1 font-bold text-[17px] tracking-[-0.02em]">Avisos</h2>
+          <h2 id="titulo-avisos" className="flex-1 font-bold text-[17px] tracking-[-0.02em]">Avisos</h2>
           {sinLeer.length > 0 && (
             <button type="button" onClick={() => void marcarLeidos(sinLeer.map((a) => a.id))} className="h-9 px-3 inline-flex items-center gap-1.5 rounded-[10px] text-[13px] font-medium text-piedra hover:text-tinta hover:bg-niebla">
               <CheckCheck size={15} aria-hidden="true" /> Marcar todo leído
             </button>
           )}
-          <button ref={cerrarRef} type="button" onClick={cerrar} aria-label="Cerrar los avisos" className="w-10 h-10 grid place-items-center rounded-[10px] text-piedra hover:text-tinta hover:bg-niebla">
+          <button type="button" onClick={cerrar} aria-label="Cerrar los avisos" className="w-10 h-10 grid place-items-center rounded-[10px] text-piedra hover:text-tinta hover:bg-niebla">
             <X size={19} aria-hidden="true" />
           </button>
         </div>
@@ -327,7 +313,6 @@ export const PanelAvisos: React.FC = () => {
         </div>
 
         <Dispositivo />
-      </div>
-    </div>
+    </Hoja>
   );
 };

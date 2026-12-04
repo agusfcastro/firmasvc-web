@@ -6,6 +6,7 @@ import { BotonCopiar } from './firma';
 import { ESTADO_FIRMANTE, ESTADO_SOBRE, fechaHora } from '../../firma/comun';
 import { COLUMNAS_FIRMANTE, descargarSobre, llamarSobres, type Firmante, type Sobre } from '../firmas/api';
 import { claseBotonHero } from '../../Button';
+import { Ventana } from '../ventana';
 
 const Visor = lazy(() => import('../../firma/Visor').then((m) => ({ default: m.Visor })));
 
@@ -414,8 +415,7 @@ export const ContratoFirma: React.FC<{
       )}
 
       {vista && (
-        <div className="fixed inset-0 z-50 flex tab:items-center tab:justify-center bg-tinta/60 tab:p-6" role="dialog" aria-modal="true" aria-label="Contrato" onMouseDown={(e) => e.target === e.currentTarget && setVista(null)}>
-          <div className="relative w-full tab:max-w-[900px] h-full tab:h-[92vh] overflow-y-auto bg-marfil text-tinta flex flex-col">
+        <Ventana etiqueta="Contrato" alCerrar={() => setVista(null)} posicion="center" tamano="lg" className="!p-0 tab:max-w-[900px] h-[calc(var(--visual-viewport-height,100vh)-32px)] tab:h-[92vh] overflow-y-auto bg-marfil text-tinta flex flex-col">
             <div className="sticky top-0 z-20 bg-marfil flex items-center justify-between gap-4 px-5 py-3 border-b border-tinta/12">
               <span className="eyebrow text-[11px] text-piedra">{completado ? 'Contrato firmado' : 'Vista previa del contrato'}</span>
               <button type="button" onClick={() => setVista(null)} aria-label="Cerrar" className="w-9 h-9 inline-flex items-center justify-center hover:bg-marfil-oscuro">
@@ -425,8 +425,7 @@ export const ContratoFirma: React.FC<{
             <Suspense fallback={<p className="eyebrow text-piedra p-8">Cargando</p>}>
               <Visor url={vista} titulo="Contrato" />
             </Suspense>
-          </div>
-        </div>
+        </Ventana>
       )}
     </div>
   );

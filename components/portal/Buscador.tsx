@@ -3,6 +3,7 @@ import { BookOpen, BriefcaseBusiness, CornerDownLeft, FileSignature, FileText, S
 import { supabase } from './supabase';
 import { navegar } from './navegacion';
 import { SECCIONES, visibleEnPantalla } from './descargas';
+import { Ventana } from './ventana';
 import { permisosDe, veAsuntos, type Documento, type Perfil } from './tipos';
 
 /**
@@ -129,16 +130,9 @@ const Cuadro: React.FC<{ perfil: Perfil; orgId: string | null; secciones: Acceso
   const lista = useRef<HTMLDivElement>(null);
   const q = limpiar(texto);
 
-  // Foco en el campo, Escape cierra y el fondo no se desplaza. Al cerrar, el foco vuelve a donde estaba.
+  // Foco en el campo. La ventana de HeroUI traba el fondo y devuelve el foco al cerrar.
   useEffect(() => {
-    const previo = document.activeElement as HTMLElement | null;
     campo.current?.focus();
-    const desborde = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = desborde;
-      previo?.focus?.();
-    };
   }, []);
 
   // Busca un instante después de la última tecla, y descarta las respuestas viejas.
@@ -186,10 +180,7 @@ const Cuadro: React.FC<{ perfil: Perfil; orgId: string | null; secciones: Acceso
   };
 
   const alTeclear = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      poner(false);
-    } else if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown') {
       e.preventDefault();
       setActivo((i) => (resultados.length ? (i + 1) % resultados.length : 0));
     } else if (e.key === 'ArrowUp') {
@@ -203,9 +194,8 @@ const Cuadro: React.FC<{ perfil: Perfil; orgId: string | null; secciones: Acceso
 
   let indice = -1;
   return (
-    <div className="portal fixed inset-0 z-[60] flex items-start justify-center desk:pt-[12vh] desk:px-6" role="dialog" aria-modal="true" aria-label="Buscar en el portal" onKeyDown={alTeclear}>
-      <button type="button" aria-label="Cerrar el buscador" tabIndex={-1} onClick={() => poner(false)} className="absolute inset-0 bg-tinta/50" />
-      <div className="relative w-full h-full desk:h-auto desk:max-w-[600px] desk:max-h-[70vh] flex flex-col bg-papel text-tinta desk:rounded-[20px] desk:border desk:border-borde-suave desk:shadow-flotante overflow-hidden">
+    <Ventana etiqueta="Buscar en el portal" alCerrar={() => poner(false)} posicion="top" tamano="lg" className="buscador-ventana !p-0 !gap-0 bg-papel text-tinta overflow-hidden">
+      <div onKeyDown={alTeclear} className="w-full h-full desk:h-auto desk:max-h-[70vh] flex flex-col">
         <div className="shrink-0 flex items-center gap-3 pl-5 pr-3 h-[60px] border-b border-separador pt-[env(safe-area-inset-top)] box-content desk:pt-0">
           <Search size={19} aria-hidden="true" className="shrink-0 text-piedra" />
           <input
@@ -295,7 +285,7 @@ const Cuadro: React.FC<{ perfil: Perfil; orgId: string | null; secciones: Acceso
           <span>Esc para cerrar</span>
         </div>
       </div>
-    </div>
+    </Ventana>
   );
 };
 
