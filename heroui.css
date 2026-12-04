@@ -45,6 +45,9 @@
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/alert.css" layer(components);
 
+/* Ventanas */
+@import "@heroui/styles/components/alert-dialog.css" layer(components);
+
 /* Menús, globos y paginación */
 @import "@heroui/styles/components/popover.css" layer(components);
 @import "@heroui/styles/components/tooltip.css" layer(components);

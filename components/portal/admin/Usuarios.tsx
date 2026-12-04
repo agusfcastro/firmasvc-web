@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { UserPlus } from 'lucide-react';
+import { RotateCcw, UserPlus } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { llamarApiAdmin, type RespuestaAdmin } from '../useSesion';
@@ -36,7 +36,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
   const [busqueda, setBusqueda] = useState('');
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
-  const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+  const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string; deshacer?: () => void } | null>(null);
   const [enlace, setEnlace] = useState<EnlaceAcceso | null>(null);
 
   async function cargar() {
@@ -128,7 +128,16 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
 
   return (
     <div className="space-y-6">
-      {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
+      {mensaje && (
+        <Aviso tipo={mensaje.tipo}>
+          {mensaje.texto}
+          {mensaje.deshacer && (
+            <button type="button" className="ml-2 underline font-semibold inline-flex items-center gap-1" onClick={mensaje.deshacer}>
+              <RotateCcw size={13} aria-hidden="true" /> Deshacer
+            </button>
+          )}
+        </Aviso>
+      )}
       {enlace && (
         <div className="bg-bosque text-marfil p-5 desk:p-6 flex flex-col gap-3 max-w-[760px]">
           <p className="font-medium">Enlace de acceso de {enlace.email}</p>
@@ -318,13 +327,20 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
                         type="button"
                         disabled={ocupado === u.id}
                         className={`underline underline-offset-4 ${u.activo ? 'text-peligro' : 'hover:text-bosque'}`}
-                        onClick={() => {
-                          if (u.activo && !window.confirm(`¿Desactivar el acceso de ${u.email}? Deja de poder ingresar de inmediato.`)) return;
-                          void accion(
-                            { accion: u.activo ? 'desactivar' : 'activar', usuario_id: u.id },
-                            u.activo ? `Acceso de ${u.email} desactivado.` : `Acceso de ${u.email} activado.`,
+                        onClick={async () => {
+                          // Desactivar no se confirma: se puede volver atrás con «Deshacer».
+                          const desactivar = u.activo;
+                          const r = await accion(
+                            { accion: desactivar ? 'desactivar' : 'activar', usuario_id: u.id },
+                            desactivar ? `Acceso de ${u.email} desactivado. Ya no puede ingresar.` : `Acceso de ${u.email} activado.`,
                             u.id,
                           );
+                          if (desactivar && r.ok)
+                            setMensaje({
+                              tipo: 'ok',
+                              texto: `Acceso de ${u.email} desactivado. Ya no puede ingresar.`,
+                              deshacer: () => void accion({ accion: 'activar', usuario_id: u.id }, `Acceso de ${u.email} activado de nuevo.`, u.id),
+                            });
                         }}
                       >
                         {u.activo ? 'Desactivar' : 'Activar'}

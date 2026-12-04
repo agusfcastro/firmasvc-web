@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Enlace, Etiqueta, Interruptor, claseInput } from '../ui';
 import { fechaCorta, type Documento, type Organizacion } from '../tipos';
 import type { Pregunta, Seccion, TipoPregunta } from '../pedidos/formulario';
 import { TIPOS_PREGUNTA, claveNueva, clavePregunta, rutaModeloPropio, seccionPersona, seccionesSeguras, type ModeloPropio } from '../pedidos/propio';
+import { confirmar } from '../confirmar';
 
 import { mensajeAmable } from '../errores';
 /**
@@ -132,6 +133,10 @@ export const Formularios: React.FC = () => {
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+  const [quitada, setQuitada] = useState<{ seccion: Borrador['secciones'][number]; indice: number } | null>(null);
+  useEffect(() => {
+    if (!borrador) setQuitada(null);
+  }, [borrador]);
   const [guardando, setGuardando] = useState(false);
   const formulario = useRef<HTMLFormElement>(null);
 
@@ -239,7 +244,7 @@ export const Formularios: React.FC = () => {
   }
 
   async function borrar(m: ModeloPropio) {
-    if (!supabase || !window.confirm(`¿Eliminar el formulario «${m.titulo}»?`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Eliminar el formulario «${m.titulo}»?`, accion: 'Eliminar' }))) return;
     setError(null);
     setOk(null);
     const { error: err } = await supabase.from('modelos_contrato').delete().eq('id', m.id);
@@ -315,6 +320,23 @@ export const Formularios: React.FC = () => {
 
           <div className="space-y-5">
             <span className={claseEtiqueta}>Secciones y preguntas</span>
+            {quitada && (
+              <Aviso tipo="info">
+                Quitaste la sección {quitada.seccion.titulo.trim() ? `«${quitada.seccion.titulo.trim()}»` : quitada.indice + 1} con sus preguntas.
+                <button
+                  type="button"
+                  className="ml-2 underline font-semibold inline-flex items-center gap-1"
+                  onClick={() => {
+                    const secciones = [...borrador.secciones];
+                    secciones.splice(Math.min(quitada.indice, secciones.length), 0, quitada.seccion);
+                    setBorrador({ ...borrador, secciones });
+                    setQuitada(null);
+                  }}
+                >
+                  <RotateCcw size={13} aria-hidden="true" /> Deshacer
+                </button>
+              </Aviso>
+            )}
             {borrador.secciones.map((s, i) => (
               <fieldset key={s.clave} className="bg-white border border-tinta/15 p-5 space-y-5">
                 <legend className="sr-only">Sección {i + 1}</legend>
@@ -342,7 +364,8 @@ export const Formularios: React.FC = () => {
                       className={`${claseIcono} hover:text-peligro`}
                       aria-label={`Quitar la sección ${i + 1}`}
                       onClick={() => {
-                        if (s.preguntas.some((p) => p.etiqueta.trim()) && !window.confirm('¿Quitar la sección con sus preguntas?')) return;
+                        // No se confirma: se puede volver atrás con «Deshacer».
+                        if (s.preguntas.some((p) => p.etiqueta.trim())) setQuitada({ seccion: s, indice: i });
                         setBorrador({ ...borrador, secciones: borrador.secciones.filter((_, j) => j !== i) });
                       }}
                     >

@@ -16,6 +16,7 @@ import {
   type CodigoCatalogoChat,
   type HallazgoChat,
 } from './analisisChatDatos';
+import { confirmar } from '../confirmar';
 
 /**
  * Informe del análisis de un chat de WhatsApp (migración 0083).
@@ -395,8 +396,8 @@ export const AnalisisChat: React.FC<{
             size="sm"
             variant="ghost"
             disabled={ocupado}
-            onClick={() => {
-              if (!window.confirm('¿Volvemos a analizar este chat? El análisis actual se reemplaza, con sus correcciones.')) return;
+            onClick={async () => {
+              if (!(await confirmar({ titulo: '¿Volvemos a analizar este chat?', detalle: 'El análisis actual se reemplaza, con sus correcciones.', accion: 'Analizar de nuevo', peligro: false }))) return;
               void correr(() => supabase!.rpc('chat_analisis_solicitar', { p_interaccion: datos.interaccion_id }), 'Pedimos un análisis nuevo del chat.', true);
             }}
           >

@@ -25,6 +25,7 @@ import {
   type Sobre,
 } from './api';
 import { claseBotonHero } from '../../Button';
+import { confirmar } from '../confirmar';
 
 /**
  * Firma electrónica propia de FIRMA, dentro del portal.
@@ -801,7 +802,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
   async function eliminar() {
     if (!sobre) return;
     const firmado = sobre.estado === 'completado' ? ' Ya está firmado: se pierde el PDF firmado y su constancia, y el código de verificación deja de andar.' : '';
-    if (!window.confirm(`¿Eliminar «${sobre.titulo}»? Se borran el documento, los firmantes y el registro de eventos.${firmado} Usalo solo para envíos de prueba. No se puede deshacer.`)) return;
+    if (!(await confirmar({ titulo: `¿Eliminar «${sobre.titulo}»?`, detalle: `Se borran el documento, los firmantes y el registro de eventos.${firmado} Usalo solo para envíos de prueba. No se puede deshacer.`, accion: 'Eliminar el envío' }))) return;
     setOcupado('eliminar');
     setError(null);
     setOk(null);

@@ -13,6 +13,9 @@ import { EditorWord, type EditorWordRef } from '../editor/EditorWord';
 import { cargarFuentesDocumentos } from '../editor/fuentes';
 import { BorradorCambiado, bajarArchivo, descartarBorrador, guardarBorrador, listarVersiones, publicarVersion, type Version } from '../editor/versiones';
 import { claseBotonHero } from '../../Button';
+import { confirmar, confirmacionAbierta } from '../confirmar';
+
+const SALIR_SIN_GUARDAR = { titulo: '¿Salir sin guardar?', detalle: 'Tenés cambios sin guardar. Si salís, se pierden.', accion: 'Salir sin guardar' };
 
 GlobalWorkerOptions.workerSrc = trabajador;
 
@@ -122,8 +125,8 @@ export const VisorComentarios: React.FC<{
     return () => window.removeEventListener('beforeunload', aviso);
   }, [sucio]);
 
-  const cerrar = useCallback(() => {
-    if (sucio && !window.confirm('Tenés cambios sin guardar. Si salís, se pierden. ¿Salir igual?')) return;
+  const cerrar = useCallback(async () => {
+    if (sucio && !(await confirmar(SALIR_SIN_GUARDAR))) return;
     alCerrar();
   }, [sucio, alCerrar]);
 
@@ -181,7 +184,7 @@ export const VisorComentarios: React.FC<{
     const antes = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const tecla = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || confirmacionAbierta()) return;
       if (borrador) setBorrador(null);
       else if (!edicion) alCerrar();
     };
@@ -328,8 +331,8 @@ export const VisorComentarios: React.FC<{
 
   async function borrar(c: Comentario) {
     if (!supabase) return;
-    const aviso = c.padre_id ? '¿Borrar esta respuesta?' : '¿Borrar este comentario y sus respuestas?';
-    if (!window.confirm(`${aviso} No se puede deshacer.`)) return;
+    const titulo = c.padre_id ? '¿Borrar esta respuesta?' : '¿Borrar este comentario y sus respuestas?';
+    if (!(await confirmar({ titulo, detalle: 'No se puede deshacer.', accion: 'Borrar' }))) return;
     setError(null);
     const { error: e } = await supabase.from('asunto_comentarios').delete().eq('id', c.id);
     if (e) return setError(mensajeAmable(e));
@@ -391,8 +394,8 @@ export const VisorComentarios: React.FC<{
     setOcupadoDoc('');
   }
 
-  function salirDeEditar() {
-    if (sucio && !window.confirm('Tenés cambios sin guardar. Si salís, se pierden. ¿Salir igual?')) return;
+  async function salirDeEditar() {
+    if (sucio && !(await confirmar(SALIR_SIN_GUARDAR))) return;
     setEdicion(null);
     setSucio(false);
   }
@@ -410,7 +413,7 @@ export const VisorComentarios: React.FC<{
         visto = await guardarBorrador(archivo, blob, edicion.visto);
       } catch (e) {
         if (!(e instanceof BorradorCambiado)) throw e;
-        if (!window.confirm('Otra persona de FIRMA guardó cambios en este documento mientras lo editabas. Si seguís, se pierden los suyos. ¿Guardar los tuyos igual?')) {
+        if (!(await confirmar({ titulo: '¿Guardar tus cambios igual?', detalle: 'Otra persona de FIRMA guardó cambios en este documento mientras lo editabas. Si seguís, se pierden los suyos.', accion: 'Guardar los míos' }))) {
           setOcupadoDoc('');
           return false;
         }
@@ -429,7 +432,7 @@ export const VisorComentarios: React.FC<{
 
   async function publicarDoc() {
     if (!edicion && !borradorDoc) return;
-    if (!window.confirm(`¿Publicar esta versión de ${archivo.nombre}? Quienes ven el asunto van a ver este texto en lugar del anterior. La versión anterior queda en el historial.`)) return;
+    if (!(await confirmar({ titulo: `¿Publicar esta versión de ${archivo.nombre}?`, detalle: 'Quienes ven el asunto van a ver este texto en lugar del anterior. La versión anterior queda en el historial.', accion: 'Publicar', peligro: false }))) return;
     setErrorDoc(null);
     setOcupadoDoc('publicar');
     try {
@@ -447,7 +450,7 @@ export const VisorComentarios: React.FC<{
   }
 
   async function descartarDoc() {
-    if (!borradorDoc || !window.confirm('¿Descartar la edición sin publicar? No se puede deshacer.')) return;
+    if (!borradorDoc || !(await confirmar({ titulo: '¿Descartar la edición sin publicar?', detalle: 'No se puede deshacer.', accion: 'Descartar' }))) return;
     setErrorDoc(null);
     setOcupadoDoc('descartar');
     try {
@@ -464,7 +467,7 @@ export const VisorComentarios: React.FC<{
   /** Una versión vieja vuelve como borrador: no se publica hasta que FIRMA lo decida. */
   async function restaurar(v: Version) {
     const aviso = borradorDoc ? ' Reemplaza la edición sin publicar que hay ahora.' : '';
-    if (!window.confirm(`¿Traer la versión ${v.numero} como borrador?${aviso} El cliente no ve nada hasta que la publiques.`)) return;
+    if (!(await confirmar({ titulo: `¿Traer la versión ${v.numero} como borrador?`, detalle: `${aviso.trim()} El cliente no ve nada hasta que la publiques.`.trim(), accion: 'Traer como borrador', peligro: false }))) return;
     setErrorDoc(null);
     setOcupadoDoc('restaurar');
     try {

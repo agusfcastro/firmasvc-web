@@ -5,6 +5,7 @@ import { Aviso, Campo, claseInput } from '../ui';
 import { BarraUso } from '../BarraUso';
 import { ROTULO_PLAN, diaYMes, duracion, periodoAgenda, usoAgenda, type UsoAgenda } from '../planes';
 import type { Organizacion } from '../tipos';
+import { confirmar } from '../confirmar';
 
 import { mensajeAmable } from '../errores';
 /**
@@ -69,7 +70,7 @@ export const TiempoAgenda: React.FC<{ orgs: Organizacion[] }> = ({ orgs }) => {
   }
 
   async function borrar(c: Consumo) {
-    if (!supabase || !window.confirm(`¿Borrar la reunión del ${diaYMes(c.fecha)} de ${duracion(c.minutos)}? Vuelve al saldo de la empresa.`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Borrar la reunión del ${diaYMes(c.fecha)}?`, detalle: `Sus ${duracion(c.minutos)} vuelven al saldo de la empresa.`, accion: 'Borrar la reunión' }))) return;
     const { error: e1 } = await supabase.from('agenda_consumos').delete().eq('id', c.id);
     if (e1) return setError(mensajeAmable(e1));
     setOk('Reunión borrada.');

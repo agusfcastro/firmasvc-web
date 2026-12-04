@@ -21,6 +21,7 @@ import { ContratoFirma } from './contratoFirma';
 import { DatosCliente, filaIdentidad, type Identidad } from './DatosCliente';
 import { claseBotonHero } from '../../Button';
 import { Selector, Fecha } from '../campos';
+import { confirmar } from '../confirmar';
 
 const ROTULOS: Record<string, string> = {
   tipo: 'Tipo', nombre: 'Nombre', id_fiscal: 'Identificación fiscal', representante: 'Representante', cargo: 'Cargo', dni: 'DNI', email: 'Mail', telefono: 'Teléfono', domicilio: 'Domicilio', servicio: 'Servicio', monto_total: 'Monto total',
@@ -190,7 +191,7 @@ export const Ficha: React.FC<{ id: string; esAdmin: boolean; puedeGestionar: boo
 
   async function borrarCliente() {
     if (!supabase || !cliente) return;
-    if (!window.confirm(`¿Eliminar a ${cliente.nombre} del CRM? Se eliminan sus cuotas, contratos, casos de conflicto y asuntos, con sus documentos. Los envíos a firma electrónica quedan, sin el cliente. No se puede deshacer.`)) return;
+    if (!(await confirmar({ titulo: `¿Eliminar a ${cliente.nombre} del CRM?`, detalle: 'Se eliminan sus cuotas, contratos, casos de conflicto y asuntos, con sus documentos. Los envíos a firma electrónica quedan, sin el cliente. No se puede deshacer.', accion: 'Eliminar el cliente' }))) return;
     setGuardando(true);
     setMensaje(null);
     // Los archivos de sus asuntos se leen antes, porque al borrar el cliente la base borra los asuntos (migración 0028).
@@ -216,7 +217,7 @@ export const Ficha: React.FC<{ id: string; esAdmin: boolean; puedeGestionar: boo
   }
 
   async function borrarPago(p: Pago) {
-    if (!supabase || !window.confirm(`¿Eliminar el pago de ${dinero(p.monto, moneda)}?`)) return;
+    if (!supabase || !(await confirmar({ titulo: `¿Eliminar el pago de ${dinero(p.monto, moneda)}?`, detalle: 'Sale del plan de pagos del cliente.', accion: 'Eliminar el pago' }))) return;
     const { error } = await supabase.from('crm_pagos').delete().eq('id', p.id);
     if (error) setMensaje({ tipo: 'error', texto: error.message });
     void cargar();
