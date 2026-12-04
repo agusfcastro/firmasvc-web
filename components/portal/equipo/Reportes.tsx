@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Etiqueta, TituloSeccion, claseInput } from '../ui';
+import { Selector, Fecha } from '../campos';
 import { mensajeAmable } from '../errores';
 import { ROLES_ELEGIBLES, ROL_COMERCIAL, rolDe, type RolComercial } from '../crm/tipos';
 import type { BaseEquipo } from './EquipoApp';
@@ -120,7 +121,7 @@ export const Reportes: React.FC<{ base: BaseEquipo }> = ({ base }) => {
             acciones={
               <label className="flex items-center gap-2 text-[13px]">
                 <span className="text-piedra">Día</span>
-                <input type="date" className={`${claseInput} w-[170px]`} max={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value || hoy())} />
+                <Fecha className={`${claseInput} w-[170px]`} max={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value || hoy())} />
               </label>
             }
           />
@@ -271,7 +272,7 @@ const FormularioReporte: React.FC<{
         </div>
         <label className="flex items-center gap-2 text-[13px]">
           <span className="text-piedra">{reporte.frecuencia === 'semanal' ? 'Semana del' : 'Día'}</span>
-          <input type="date" className={`${claseInput} w-[170px]`} max={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value || hoy())} />
+          <Fecha className={`${claseInput} w-[170px]`} max={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value || hoy())} />
         </label>
       </div>
       {error && <Aviso tipo="error">{error}</Aviso>}
@@ -288,11 +289,11 @@ const FormularioReporte: React.FC<{
                   onChange={(e) => setValores({ ...valores, [c.clave]: e.target.value })}
                 />
               ) : c.tipo === 'sino' ? (
-                <select className={claseInput} disabled={soloLectura} value={valores[c.clave] ?? ''} onChange={(e) => setValores({ ...valores, [c.clave]: e.target.value })}>
+                <Selector className={claseInput} disabled={soloLectura} value={valores[c.clave] ?? ''} onChange={(e) => setValores({ ...valores, [c.clave]: e.target.value })}>
                   <option value="">Elegí</option>
                   <option value="si">Sí</option>
                   <option value="no">No</option>
-                </select>
+                </Selector>
               ) : (
                 <input
                   className={claseInput}
@@ -483,19 +484,19 @@ const ArmarReportes: React.FC<{ base: BaseEquipo; alAviso: (m: string) => void; 
           </Campo>
           <div className="grid gap-5 tab:grid-cols-2">
             <Campo etiqueta="Rol">
-              <select className={claseInput} value={borrador.rol_comercial} onChange={(e) => setBorrador({ ...borrador, rol_comercial: e.target.value as RolComercial })}>
+              <Selector className={claseInput} value={borrador.rol_comercial} onChange={(e) => setBorrador({ ...borrador, rol_comercial: e.target.value as RolComercial })}>
                 {ROLES_ELEGIBLES.map((r) => (
                   <option key={r} value={r}>
                     {ROL_COMERCIAL[r]}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </Campo>
             <Campo etiqueta="Cada cuánto">
-              <select className={claseInput} value={borrador.frecuencia} onChange={(e) => setBorrador({ ...borrador, frecuencia: e.target.value as Frecuencia })}>
+              <Selector className={claseInput} value={borrador.frecuencia} onChange={(e) => setBorrador({ ...borrador, frecuencia: e.target.value as Frecuencia })}>
                 <option value="diaria">Todos los días</option>
                 <option value="semanal">Una vez por semana</option>
-              </select>
+              </Selector>
             </Campo>
           </div>
           <div className="flex flex-col gap-3">
@@ -511,13 +512,13 @@ const ArmarReportes: React.FC<{ base: BaseEquipo; alAviso: (m: string) => void; 
                     value={c.etiqueta}
                     onChange={(e) => cambiar(i, { etiqueta: e.target.value })}
                   />
-                  <select className={claseInput} aria-label="Tipo" value={c.tipo} onChange={(e) => cambiar(i, { tipo: e.target.value as TipoCampo })}>
+                  <Selector className={claseInput} aria-label="Tipo" value={c.tipo} onChange={(e) => cambiar(i, { tipo: e.target.value as TipoCampo })}>
                     {(Object.keys(ROTULO_TIPO_CAMPO) as TipoCampo[]).map((t) => (
                       <option key={t} value={t}>
                         {ROTULO_TIPO_CAMPO[t]}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </div>
                 <input
                   className={claseInput}

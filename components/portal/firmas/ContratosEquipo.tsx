@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUpRight, Plus } from 'lucide-react';
 import { supabase } from '../supabase';
 import { Aviso, Enlace, Etiqueta, claseInput } from '../ui';
+import { Fecha } from '../campos';
 import { ESTADO_SOBRE } from '../../firma/comun';
 import { rolDe, type IntegranteEquipo } from '../crm/tipos';
 import { vencimientoContrato } from '../descargas';
@@ -174,7 +175,7 @@ export const ContratosEquipoFirmados: React.FC<{
                   <div className="flex flex-wrap items-end gap-2">
                     <label className="flex flex-col gap-1 text-[12.5px] text-piedra">
                       Vencimiento del contrato
-                      <input type="date" className={`${claseInput} h-10 w-[180px]`} value={editando.fecha} onChange={(e) => setEditando({ id: editando.id, fecha: e.target.value })} />
+                      <Fecha className={`${claseInput} h-10 w-[180px]`} value={editando.fecha} onChange={(e) => setEditando({ id: editando.id, fecha: e.target.value })} />
                     </label>
                     <button type="button" className={claseAccion} onClick={() => void guardarVencimiento()} disabled={guardando}>
                       {guardando ? 'Guardando' : 'Guardar'}

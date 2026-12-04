@@ -3,6 +3,7 @@ import { ArrowUpRight, Download } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Enlace, Etiqueta, Pestanas, claseInput } from '../ui';
+import { Selector } from '../campos';
 import { fechaCorta } from '../tipos';
 import { mensajeAmable } from '../errores';
 import {
@@ -234,14 +235,14 @@ export const CalidadIa: React.FC = () => {
           activa={pestana}
           alCambiar={(c) => setPestana(c as typeof pestana)}
         />
-        <select className={`${claseInput} w-auto`} value={agente} onChange={(e) => setAgente(e.target.value)} aria-label="Agente">
+        <Selector className={`${claseInput} w-auto`} value={agente} onChange={(e) => setAgente(e.target.value)} aria-label="Agente">
           <option value="todos">Todos los agentes</option>
           {Object.entries(AGENTES).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
             </option>
           ))}
-        </select>
+        </Selector>
       </div>
 
       {pestana === 'casos' ? (
@@ -532,14 +533,14 @@ const NuevoCaso: React.FC<{ corrida: Corrida; preparado: Preparado; alVolver: (m
       {esTina && (
         <div className="grid gap-5 tab:grid-cols-3">
           <Campo etiqueta="Camino">
-            <select className={claseInput} {...campo('camino')}>
+            <Selector className={claseInput} {...campo('camino')}>
               <option value="">Cualquiera</option>
               {CAMINOS.map((c) => (
                 <option key={c} value={c}>
                   {c === 'derivacion' ? 'Derivación' : c === 'recurso' ? 'Recurso' : 'Accionable'}
                 </option>
               ))}
-            </select>
+            </Selector>
           </Campo>
           <Campo etiqueta="Tiene que usar">
             <input className={claseInput} placeholder="crear_ticket" {...campo('herramientas')} />
@@ -552,14 +553,14 @@ const NuevoCaso: React.FC<{ corrida: Corrida; preparado: Preparado; alVolver: (m
       {esAnalisis && (
         <div className="grid gap-5 tab:grid-cols-3">
           <Campo etiqueta="Etapa">
-            <select className={claseInput} {...campo('etapa')}>
+            <Selector className={claseInput} {...campo('etapa')}>
               <option value="">Cualquiera</option>
               {ETAPAS.map((e) => (
                 <option key={e} value={e}>
                   {e}
                 </option>
               ))}
-            </select>
+            </Selector>
           </Campo>
           <Campo etiqueta="Códigos que tienen que salir">
             <input className={claseInput} placeholder="A1, B1" {...campo('codigos')} />
