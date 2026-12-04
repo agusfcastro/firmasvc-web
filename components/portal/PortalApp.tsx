@@ -27,6 +27,7 @@ const Asuntos = lazy(() => import('./EstadoAsuntos'));
 const Bitacora = lazy(() => import('./Bitacora'));
 // Pagos lo abre solo el titular: no hace falta que lo descargue todo el equipo.
 const Pagos = lazy(() => import('./Pagos').then((m) => ({ default: m.Pagos })));
+const FichaIngreso = lazy(() => import('./ingreso/FichaIngreso'));
 const PanelAdmin = lazy(() => import('./admin/PanelAdmin').then((m) => ({ default: m.PanelAdmin })));
 
 const CargandoSeccion: React.FC = () => (
@@ -46,6 +47,7 @@ const CargandoSeccion: React.FC = () => (
  *   /portal/firmas     firma electrónica propia (más /nuevo y /<id>)
  *   /portal/equipo     personas, calendario del equipo, victorias, objetivos y reportes (más /persona/<id>, /victorias, /objetivos y /reportes)
  *   /portal/pedidos/closer formulario para pedir un contrato (más /<id>)
+ *   /portal/ingreso    ficha de ingreso «Contanos tu negocio» (la completa el titular)
  *   /portal/pagos      abonos mensuales con tarjeta (solo titular y admin)
  *   /portal/bitacora   bitácora de la empresa (solo titular; FIRMA usa Administración › Registro)
  *   /portal/admin/...  panel de administración (solo admin)
@@ -275,6 +277,14 @@ const Portal: React.FC = () => {
     );
   }
 
+  if (ruta === '/portal/ingreso') {
+    return (
+      <Suspense fallback={espera}>
+        <FichaIngreso perfil={perfil} organizacion={estado.organizacion} />
+      </Suspense>
+    );
+  }
+
   if (ruta === '/portal/bitacora') {
     if (perfil.rol !== 'titular') return <FueraDeAlcance perfil={perfil} existe />;
     return (
@@ -298,7 +308,7 @@ const Portal: React.FC = () => {
   return <FueraDeAlcance perfil={perfil} existe={SECCIONES_PORTAL.some((s) => ruta === s || ruta.startsWith(`${s}/`))} />;
 };
 
-const SECCIONES_PORTAL = ['/portal/crm', '/portal/firmas', '/portal/asuntos', '/portal/pedidos', '/portal/agenda', '/portal/pagos', '/portal/bitacora', '/portal/admin', '/portal/equipo', '/portal/documentos', '/portal/protocolos'];
+const SECCIONES_PORTAL = ['/portal/crm', '/portal/firmas', '/portal/asuntos', '/portal/pedidos', '/portal/agenda', '/portal/pagos', '/portal/bitacora', '/portal/admin', '/portal/equipo', '/portal/documentos', '/portal/protocolos', '/portal/ingreso'];
 
 const FueraDeAlcance: React.FC<{ perfil: Perfil; existe: boolean }> = ({ perfil, existe }) => (
   <Marco perfil={perfil}>

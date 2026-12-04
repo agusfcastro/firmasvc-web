@@ -29,6 +29,7 @@ import type { Asunto, Novedad } from './asuntos';
 import { cuotaPorAutorizar, desdeAutoriza, enPagoUnico, type Abono } from './abonos';
 import { OnboardingsDia } from './crm/OnboardingsDia';
 import { TarjetaAvisos } from './TarjetaAvisos';
+import { AvisoFicha } from './ingreso/AvisoFicha';
 import { ROTULO_PLAN, duracion, firmasOcupadas, usoAgenda, usoFirmas, type Plan, type UsoAgenda, type UsoFirmas } from './planes';
 
 /* ------------------------------------------------------------------ */
@@ -525,6 +526,8 @@ const InicioCliente: React.FC<{ estado: EstadoSesion }> = ({ estado }) => {
       />
 
       <div className="wrap pt-6 pb-10 flex flex-col gap-6">
+        {/* La ficha de ingreso la completa el titular (0084). En «Ver como» FIRMA la ve en Administración. */}
+        {perfil!.rol === 'titular' && !vista && orgId && <AvisoFicha orgId={orgId} creadoEn={organizacion?.creado_en} />}
         <TarjetaAvisos />
         {datos.length > 0 && !fallo && <Datos items={datos} cargando={cargando} />}
 

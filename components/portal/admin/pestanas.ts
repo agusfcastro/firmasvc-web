@@ -2,6 +2,7 @@
 export const PESTANAS_ADMIN = [
   { ruta: '/portal/admin', titulo: 'Usuarios' },
   { ruta: '/portal/admin/clientes', titulo: 'Clientes' },
+  { ruta: '/portal/admin/fichas', titulo: 'Fichas de ingreso' },
   { ruta: '/portal/admin/agendas', titulo: 'Agendas' },
   { ruta: '/portal/admin/documentos', titulo: 'Documentos' },
   { ruta: '/portal/admin/formularios', titulo: 'Formularios' },

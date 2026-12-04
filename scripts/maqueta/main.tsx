@@ -5,6 +5,9 @@
  *   ?pantalla=alta           Alta de un cliente en el CRM, para ver los campos
  *   ?pantalla=firmas         Firmas visto por FIRMA
  *   ?pantalla=admin-documentos  Administración › Documentos
+ *   ?pantalla=inicio         Inicio del titular, con el aviso de la ficha de ingreso
+ *   ?pantalla=ingreso        Ficha de ingreso «Contanos tu negocio» del titular (?ficha=norte la muestra enviada)
+ *   ?pantalla=admin-fichas   Administración › Fichas de ingreso (?empresa=org-norte abre una)
  *   ?ruta=/portal/crm/...    cualquier pantalla del CRM como la ve el titular (ficha, casos, reuniones…)
  *   ?ruta=/portal/equipo/... cualquier pantalla de Equipo como la ve el titular (atencion, persona/<id>…)
  */
@@ -20,6 +23,9 @@ import { Firmas } from '../../components/portal/firmas/Firmas';
 import { PanelAdmin } from '../../components/portal/admin/PanelAdmin';
 import { CrmApp } from '../../components/portal/crm/CrmApp';
 import { EquipoApp } from '../../components/portal/equipo/EquipoApp';
+import { Inicio } from '../../components/portal/Inicio';
+import { FichaIngreso } from '../../components/portal/ingreso/FichaIngreso';
+import type { EstadoSesion } from '../../components/portal/useSesion';
 import { ORG, PERFIL, PERFIL_FIRMA } from './datos';
 import type { Organizacion, Perfil } from '../../components/portal/tipos';
 
@@ -33,7 +39,8 @@ try {
   /* sin almacenamiento */
 }
 
-const org = { id: ORG, nombre: 'Empresa Demo', plan: 'eminent', monedas: ['USD'] } as unknown as Organizacion;
+// Recién dada de alta, así Inicio muestra la tarjeta de la ficha de ingreso.
+const org = { id: ORG, nombre: 'Empresa Demo', plan: 'eminent', monedas: ['USD'], creado_en: new Date().toISOString() } as unknown as Organizacion;
 const firma = PERFIL_FIRMA as unknown as Perfil;
 const titular = PERFIL as unknown as Perfil;
 const empresa = q.get('empresa');
@@ -69,6 +76,16 @@ if (rutaCrm?.startsWith('/portal/crm')) {
   contenido = <Firmas perfil={firma} organizacion={null} ruta={ruta} />;
 } else if (pantalla === 'admin-documentos') {
   ruta = '/portal/admin/documentos';
+  contenido = <PanelAdmin perfil={firma} ruta={ruta} />;
+} else if (pantalla === 'inicio') {
+  ruta = '/portal';
+  contenido = <Inicio estado={{ perfil: titular, organizacion: org } as unknown as EstadoSesion} />;
+} else if (pantalla === 'ingreso') {
+  ruta = '/portal/ingreso';
+  const norte = q.get('ficha') === 'norte';
+  contenido = <FichaIngreso perfil={norte ? { ...titular, organizacion_id: 'org-norte' } : titular} organizacion={norte ? ({ ...org, id: 'org-norte', nombre: 'Estudio Norte' } as Organizacion) : org} />;
+} else if (pantalla === 'admin-fichas') {
+  ruta = '/portal/admin/fichas';
   contenido = <PanelAdmin perfil={firma} ruta={ruta} />;
 }
 window.history.replaceState(null, '', `${ruta}${empresa ? `?empresa=${empresa}` : ''}`);
