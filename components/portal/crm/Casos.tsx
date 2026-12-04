@@ -51,6 +51,7 @@ import {
 import { Selector, Fecha } from '../campos';
 import { claseBotonHero } from '../../Button';
 import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
 /**
  * Casos de conflicto del CRM. Registro de reclamos y pedidos de reembolso de
@@ -276,7 +277,6 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<Filtro>('abiertos');
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -363,7 +363,6 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
   function abrir(b: Borrador) {
     setBorrador(b);
     setError(null);
-    setOk(null);
     requestAnimationFrame(() => formulario.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
@@ -386,12 +385,11 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
     if (problema) return setError(problema);
     setGuardando(true);
     setError(null);
-    setOk(null);
     const datos = datosDe(borrador);
     const { error: err } = borrador.id ? await supabase.from('crm_casos').update(datos).eq('id', borrador.id) : await supabase.from('crm_casos').insert(datos);
     setGuardando(false);
     if (err) return setError(mensajeError(err));
-    setOk(borrador.id ? 'Caso actualizado.' : 'Caso registrado. Ya cuenta en los indicadores y tiene su asunto en Estado de asuntos.');
+    avisar(borrador.id ? 'Caso actualizado.' : 'Caso registrado. Ya cuenta en los indicadores y tiene su asunto en Estado de asuntos.');
     setBorrador(null);
     setVersion((n) => n + 1);
   }
@@ -408,7 +406,7 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
     if (err) return setError(mensajeError(err));
     const rutas = [...new Set([...(archivos ?? []).map((a) => a.ruta as string), ...versiones])];
     if (rutas.length) await supabase.storage.from(BUCKET_ASUNTOS).remove(rutas);
-    setOk('Caso eliminado, junto con su asunto.');
+    avisar('Caso eliminado, junto con su asunto.');
     setBorrador(null);
     setVersion((n) => n + 1);
   }
@@ -525,10 +523,9 @@ export const Casos: React.FC<{ orgId: string; orgNombre: string; puedeGestionar:
       />
 
       <div className="wrap py-10 desk:py-14 flex flex-col gap-14">
-        {(errorCarga || ok || (!borrador && error)) && (
+        {(errorCarga || (!borrador && error)) && (
           <div className="flex flex-col gap-3 -mb-6">
             {errorCarga && <Aviso tipo="error">{errorCarga}</Aviso>}
-            {ok && <Aviso tipo="ok">{ok}</Aviso>}
             {!borrador && error && <Aviso tipo="error">{error}</Aviso>}
           </div>
         )}

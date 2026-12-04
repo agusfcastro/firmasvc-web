@@ -7,6 +7,7 @@ import { mensajeAmable } from '../errores';
 import { ROLES_ELEGIBLES, ROL_COMERCIAL, rolDe, type RolComercial } from '../crm/tipos';
 import type { BaseEquipo } from './EquipoApp';
 import { ROTULO_MEDIDA, aNumero, esNumerico, fechaCortaDia, hoy, mesDe, numero, textoAlcance, type Alcance, type Avance, type Hito, type Medida, type Objetivo } from './tipos';
+import { avisar } from '../avisar';
 
 /**
  * Objetivos con su avance, que calcula la base (equipo_objetivos_avance), e
@@ -53,7 +54,6 @@ export const Objetivos: React.FC<{ base: BaseEquipo }> = ({ base }) => {
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [nuevoHito, setNuevoHito] = useState<{ rol: RolComercial; titulo: string; plazo: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const puedeEditar = lidera && !soloLectura;
 
@@ -100,7 +100,6 @@ export const Objetivos: React.FC<{ base: BaseEquipo }> = ({ base }) => {
     if (borrador.hasta < borrador.desde) return setError('La fecha de fin es anterior a la de inicio.');
     setGuardando(true);
     setError(null);
-    setOk(null);
     const datos = {
       titulo: borrador.titulo.trim(),
       alcance: borrador.alcance,
@@ -118,7 +117,7 @@ export const Objetivos: React.FC<{ base: BaseEquipo }> = ({ base }) => {
       : await supabase.from('equipo_objetivos').insert({ ...datos, organizacion_id: orgId });
     setGuardando(false);
     if (err) return setError(mensajeAmable(err));
-    setOk(borrador.id ? 'Objetivo actualizado.' : 'Objetivo creado. El avance se calcula solo.');
+    avisar(borrador.id ? 'Objetivo actualizado.' : 'Objetivo creado. El avance se calcula solo.');
     setBorrador(null);
     await recargar();
   }
@@ -127,7 +126,7 @@ export const Objetivos: React.FC<{ base: BaseEquipo }> = ({ base }) => {
     if (!supabase) return;
     const { error: err } = await supabase.from('equipo_objetivos').update({ activo: false }).eq('id', o.id);
     if (err) return setError(mensajeAmable(err));
-    setOk(`«${o.titulo}» se archivó.`);
+    avisar(`«${o.titulo}» se archivó.`);
     await recargar();
   }
 
@@ -137,7 +136,7 @@ export const Objetivos: React.FC<{ base: BaseEquipo }> = ({ base }) => {
     const { data, error: err } = await supabase.rpc('equipo_cargar_plantillas', { org: orgId, rol });
     if (err) return setError(mensajeAmable(err));
     const n = (data as { hitos?: number } | null)?.hitos ?? 0;
-    setOk(n ? `Se sumaron ${n} hitos de ${rotuloRol(rol).toLowerCase()}. Los podés ajustar.` : 'Ya estaban todos los hitos de FIRMA para ese rol.');
+    avisar(n ? `Se sumaron ${n} hitos de ${rotuloRol(rol).toLowerCase()}. Los podés ajustar.` : 'Ya estaban todos los hitos de FIRMA para ese rol.');
     await recargar();
   }
 
@@ -241,7 +240,6 @@ export const Objetivos: React.FC<{ base: BaseEquipo }> = ({ base }) => {
   return (
     <div className="flex flex-col gap-10">
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {borrador && (
         <form onSubmit={guardar} className="bg-marfil-oscuro p-6 desk:p-8 flex flex-col gap-5 max-w-[720px]">

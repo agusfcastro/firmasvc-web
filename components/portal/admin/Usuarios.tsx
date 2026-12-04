@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, UserPlus } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { llamarApiAdmin, type RespuestaAdmin } from '../useSesion';
 import { BotonCopiar } from '../crm/firma';
 import { Aviso, Campo, Etiqueta, claseInput } from '../ui';
+import { avisar } from '../avisar';
 import { iniciarVistaPrevia } from '../vistaPrevia';
 import { AYUDA_ROL, ROLES_CLIENTE, ROTULO_ROL, fechaCorta, type Area, type Organizacion, type Perfil, type Rol, type RolCliente } from '../tipos';
 
@@ -36,7 +37,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
   const [busqueda, setBusqueda] = useState('');
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
-  const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string; deshacer?: () => void } | null>(null);
+  const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [enlace, setEnlace] = useState<EnlaceAcceso | null>(null);
 
   async function cargar() {
@@ -65,13 +66,14 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
     return !q || u.email.toLowerCase().includes(q) || (u.nombre ?? '').toLowerCase().includes(q);
   });
 
-  async function accion(cuerpo: Record<string, unknown>, exito: string, clave: string): Promise<RespuestaAdmin> {
+  async function accion(cuerpo: Record<string, unknown>, exito: string | null, clave: string): Promise<RespuestaAdmin> {
     setOcupado(clave);
     setMensaje(null);
     setEnlace(null);
     const r = await llamarApiAdmin(cuerpo);
     setOcupado(null);
-    setMensaje(r.ok ? { tipo: 'ok', texto: exito } : { tipo: 'error', texto: r.error ?? 'Error' });
+    if (!r.ok) setMensaje({ tipo: 'error', texto: r.error ?? 'Error' });
+    else if (exito) avisar(exito);
     if (r.ok) await cargar();
     return r;
   }
@@ -128,16 +130,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
 
   return (
     <div className="space-y-6">
-      {mensaje && (
-        <Aviso tipo={mensaje.tipo}>
-          {mensaje.texto}
-          {mensaje.deshacer && (
-            <button type="button" className="ml-2 underline font-semibold inline-flex items-center gap-1" onClick={mensaje.deshacer}>
-              <RotateCcw size={13} aria-hidden="true" /> Deshacer
-            </button>
-          )}
-        </Aviso>
-      )}
+      {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
       {enlace && (
         <div className="bg-bosque text-marfil p-5 desk:p-6 flex flex-col gap-3 max-w-[760px]">
           <p className="font-medium">Enlace de acceso de {enlace.email}</p>
@@ -332,13 +325,11 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
                           const desactivar = u.activo;
                           const r = await accion(
                             { accion: desactivar ? 'desactivar' : 'activar', usuario_id: u.id },
-                            desactivar ? `Acceso de ${u.email} desactivado. Ya no puede ingresar.` : `Acceso de ${u.email} activado.`,
+                            desactivar ? null : `Acceso de ${u.email} activado.`,
                             u.id,
                           );
                           if (desactivar && r.ok)
-                            setMensaje({
-                              tipo: 'ok',
-                              texto: `Acceso de ${u.email} desactivado. Ya no puede ingresar.`,
+                            avisar(`Acceso de ${u.email} desactivado. Ya no puede ingresar.`, {
                               deshacer: () => void accion({ accion: 'activar', usuario_id: u.id }, `Acceso de ${u.email} activado de nuevo.`, u.id),
                             });
                         }}

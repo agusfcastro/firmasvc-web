@@ -834,3 +834,8 @@ a.tarjeta-servicio { color: inherit; text-decoration: none; }
 .mq-leyenda { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 10.5px; color: var(--color-piedra); }
 .mq-leyenda > span { display: inline-flex; align-items: center; gap: 5px; }
 @media (prefers-reduced-motion: reduce) { .mq-cartel { animation: none; } }
+
+/* Avisos flotantes (components/portal/avisar.tsx). En el celular van arriba de la barra inferior. */
+@media (width < 900px) {
+  .toast-region--bottom { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}

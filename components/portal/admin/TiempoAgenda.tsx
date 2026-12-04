@@ -6,6 +6,7 @@ import { BarraUso } from '../BarraUso';
 import { ROTULO_PLAN, diaYMes, duracion, periodoAgenda, usoAgenda, type UsoAgenda } from '../planes';
 import type { Organizacion } from '../tipos';
 import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
 import { mensajeAmable } from '../errores';
 /**
@@ -33,7 +34,6 @@ export const TiempoAgenda: React.FC<{ orgs: Organizacion[] }> = ({ orgs }) => {
   const [form, setForm] = useState({ fecha: hoy(), minutos: '', nota: '' });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
 
   useEffect(() => {
     if (!orgId && conPlan[0]) setOrgId(conPlan[0].id);
@@ -65,7 +65,7 @@ export const TiempoAgenda: React.FC<{ orgs: Organizacion[] }> = ({ orgs }) => {
     setOcupado(false);
     if (e1) return setError(mensajeAmable(e1));
     setForm({ fecha: hoy(), minutos: '', nota: '' });
-    setOk(`Cargamos ${duracion(minutos)}.`);
+    avisar(`Cargamos ${duracion(minutos)}.`);
     void cargar();
   }
 
@@ -73,7 +73,7 @@ export const TiempoAgenda: React.FC<{ orgs: Organizacion[] }> = ({ orgs }) => {
     if (!supabase || !(await confirmar({ titulo: `¿Borrar la reunión del ${diaYMes(c.fecha)}?`, detalle: `Sus ${duracion(c.minutos)} vuelven al saldo de la empresa.`, accion: 'Borrar la reunión' }))) return;
     const { error: e1 } = await supabase.from('agenda_consumos').delete().eq('id', c.id);
     if (e1) return setError(mensajeAmable(e1));
-    setOk('Reunión borrada.');
+    avisar('Reunión borrada.');
     void cargar();
   }
 
@@ -108,7 +108,6 @@ export const TiempoAgenda: React.FC<{ orgs: Organizacion[] }> = ({ orgs }) => {
       </div>
 
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {uso && uso.incluido_min !== null && (
         <BarraUso

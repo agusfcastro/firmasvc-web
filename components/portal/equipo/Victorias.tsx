@@ -7,6 +7,7 @@ import { mensajeAmable } from '../errores';
 import { rolDe } from '../crm/tipos';
 import type { BaseEquipo } from './EquipoApp';
 import { BUCKET_EQUIPO, MAX_EVIDENCIA, ROTULO_ESTADO, TIPOS_EVIDENCIA, aNumero, fechaLarga, hoy, mesDe, numero, tipoEvidencia, type Victoria } from './tipos';
+import { avisar } from '../avisar';
 
 /**
  * Victorias. Cada persona carga las suyas con evidencia y quedan para
@@ -20,7 +21,6 @@ export const Victorias: React.FC<{ base: BaseEquipo; nueva: boolean; cerrarNueva
   const { orgId, equipo, yo, lidera, esAdmin, soloLectura, objetivos, hitos } = base;
   const [lista, setLista] = useState<Victoria[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [rechazando, setRechazando] = useState<{ id: string; motivo: string } | null>(null);
   const [borrando, setBorrando] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -64,12 +64,11 @@ export const Victorias: React.FC<{ base: BaseEquipo; nueva: boolean; cerrarNueva
     if (!supabase) return;
     setOcupado(v.id);
     setError(null);
-    setOk(null);
     const { error: e } = await supabase.rpc('equipo_victoria_validar', { victoria: v.id, decision, motivo: motivo ?? null });
     setOcupado(null);
     if (e) return setError(mensajeAmable(e));
     setRechazando(null);
-    setOk(decision === 'validada' ? `Validada. «${v.titulo}» ya está en el muro.` : 'Listo. La persona ve el motivo y la puede corregir.');
+    avisar(decision === 'validada' ? `Validada. «${v.titulo}» ya está en el muro.` : 'Listo. La persona ve el motivo y la puede corregir.');
     void cargar();
   }
 
@@ -137,14 +136,13 @@ export const Victorias: React.FC<{ base: BaseEquipo; nueva: boolean; cerrarNueva
   return (
     <div className="flex flex-col gap-10">
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {nueva && !soloLectura && (
         <NuevaVictoria
           base={base}
           alCerrar={cerrarNueva}
           alGuardar={(mensaje) => {
-            setOk(mensaje);
+            avisar(mensaje);
             cerrarNueva();
             void cargar();
           }}

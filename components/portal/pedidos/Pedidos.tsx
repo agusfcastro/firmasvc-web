@@ -34,6 +34,7 @@ import {
 import { mensajeAmable } from '../errores';
 import { claseBotonHero } from '../../Button';
 import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
 /**
  * Pedidos de contrato en /portal/pedidos/<modelo> (nuevo) y /portal/pedidos/<id>.
@@ -893,7 +894,6 @@ const EntregarModelo: React.FC<{ pedido: PedidoContrato; modelo: ClaveModelo }> 
   const [archivo, setArchivo] = useState<File | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
 
   const cargar = useCallback(() => {
     if (!supabase) return;
@@ -916,7 +916,6 @@ const EntregarModelo: React.FC<{ pedido: PedidoContrato; modelo: ClaveModelo }> 
     const sb = supabase;
     setSubiendo(true);
     setError(null);
-    setOk(null);
     const subida = await subirArchivoDocumento(archivo, 'equipo');
     if ('error' in subida) {
       setSubiendo(false);
@@ -959,7 +958,7 @@ const EntregarModelo: React.FC<{ pedido: PedidoContrato; modelo: ClaveModelo }> 
     }
     setSubiendo(false);
     setArchivo(null);
-    setOk(`Listo. Quedó como su ${modelo.titulo.toLowerCase()} modelo y le avisamos por el chat.`);
+    avisar(`Listo. Quedó como su ${modelo.titulo.toLowerCase()} modelo y le avisamos por el chat.`);
     cargar();
   }
 
@@ -974,7 +973,6 @@ const EntregarModelo: React.FC<{ pedido: PedidoContrato; modelo: ClaveModelo }> 
         </p>
       </div>
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
       <div className="flex flex-wrap items-center gap-3">
         <label className="inline-flex items-center gap-2 h-11 px-5 border border-tinta/30 bg-white text-sm font-medium cursor-pointer hover:border-tinta/60">
           <input type="file" accept={EXTENSIONES_ACEPTADAS} className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />

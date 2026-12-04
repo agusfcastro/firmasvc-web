@@ -12,6 +12,7 @@ import { CargarTranscripcion } from './CargarTranscripcion';
 import { etiquetaAnalisis, type AnalisisFila } from './analisis';
 import { Selector } from '../campos';
 import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
 /**
  * Llamadas de Fathom (migraciones 0049 y 0050).
@@ -143,7 +144,6 @@ export const Llamadas: React.FC<{ orgId: string; orgNombre: string; puedeGestion
   const [enlace, setEnlace] = useState<{ integranteId: string; url: string } | null>(null);
   const [secreto, setSecreto] = useState<{ integracionId: string; valor: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const vistaPrevia = Boolean(useVistaPrevia());
   // Análisis de llamadas (migración 0067). Solo para quien ve todo el negocio.
@@ -249,14 +249,13 @@ export const Llamadas: React.FC<{ orgId: string; orgNombre: string; puedeGestion
   async function correr(accion: () => PromiseLike<{ error: { message: string } | null }>, mensaje: string) {
     setOcupado(true);
     setError(null);
-    setOk(null);
     const { error: e } = await accion();
     setOcupado(false);
     if (e) {
       setError(mensajeAmable(e));
       return false;
     }
-    setOk(mensaje);
+    avisar(mensaje);
     await cargar();
     return true;
   }
@@ -266,7 +265,6 @@ export const Llamadas: React.FC<{ orgId: string; orgNombre: string; puedeGestion
     if (porIntegrante.has(integrante.id) && !(await confirmar({ titulo: `¿Generamos una URL nueva para ${integrante.nombre}?`, detalle: 'La URL actual va a dejar de andar. Hay que cargar la nueva en Fathom y pegar el secreto otra vez.', accion: 'Generar URL nueva' }))) return;
     setOcupado(true);
     setError(null);
-    setOk(null);
     const { data, error: e } = await supabase.rpc('integracion_fathom_conectar', { p_integrante: integrante.id });
     setOcupado(false);
     if (e || typeof data !== 'string') return setError(mensajeAmable(e, 'No pudimos generar la URL.'));
@@ -280,7 +278,6 @@ export const Llamadas: React.FC<{ orgId: string; orgNombre: string; puedeGestion
     if (porIntegrante.get(integrante.id)?.estado === 'activa' && !(await confirmar({ titulo: `¿Reemplazamos la conexión de ${integrante.nombre}?`, detalle: 'Ya está conectado. El enlace nuevo reemplaza su conexión actual.', accion: 'Generar enlace nuevo' }))) return;
     setOcupado(true);
     setError(null);
-    setOk(null);
     const { data, error: e } = await supabase.rpc('integracion_fathom_invitar', { p_integrante: integrante.id });
     setOcupado(false);
     if (e || typeof data !== 'string') return setError(mensajeAmable(e, 'No pudimos generar el enlace.'));
@@ -306,7 +303,7 @@ export const Llamadas: React.FC<{ orgId: string; orgNombre: string; puedeGestion
   async function copiar(texto: string, mensaje: string) {
     try {
       await navigator.clipboard.writeText(texto);
-      setOk(mensaje);
+      avisar(mensaje);
     } catch {
       setError('No pudimos copiar. Seleccioná el texto y copialo a mano.');
     }
@@ -491,7 +488,6 @@ export const Llamadas: React.FC<{ orgId: string; orgNombre: string; puedeGestion
       />
       <div className="wrap py-10 desk:py-12 flex flex-col gap-8">
         {error && <Aviso tipo="error">{error}</Aviso>}
-        {ok && <Aviso tipo="ok">{ok}</Aviso>}
         {habilitado === false && <Aviso tipo="info">El plan del negocio no incluye las llamadas de Fathom. Escribinos si querés sumarlas.</Aviso>}
 
         {conMiFathom && yo && (
@@ -513,7 +509,7 @@ export const Llamadas: React.FC<{ orgId: string; orgNombre: string; puedeGestion
             puedePedir={verTodo}
             alVolver={(m) => {
               setAbierto(null);
-              if (m) setOk(m);
+              if (m) avisar(m);
             }}
             alCambiar={() => void cargar()}
           />
@@ -525,7 +521,7 @@ export const Llamadas: React.FC<{ orgId: string; orgNombre: string; puedeGestion
             alCancelar={() => setCargandoManual(false)}
             alCargar={(m) => {
               setCargandoManual(false);
-              setOk(m);
+              avisar(m);
               setVista('llamadas');
               setSoloSinCliente(false);
               setSoloRevision(false);

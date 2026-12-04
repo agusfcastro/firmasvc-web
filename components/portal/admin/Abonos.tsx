@@ -43,6 +43,7 @@ import {
   vigenciaVencida,
 } from '../abonos';
 import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
 /**
  * Abonos mensuales con tarjeta, cobrados con dLocal Go. FIRMA arma cada
@@ -512,7 +513,6 @@ export const Abonos: React.FC = () => {
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [abierto, setAbierto] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [mep, setMep] = useState<Mep | null>(null);
 
@@ -553,7 +553,6 @@ export const Abonos: React.FC = () => {
 
   function nuevo() {
     const orgId = orgs.find((o) => o.activa)?.id ?? orgs[0]?.id ?? '';
-    setOk(null);
     setError(null);
     const base: Borrador = {
       organizacion_id: orgId,
@@ -578,7 +577,6 @@ export const Abonos: React.FC = () => {
   }
 
   function editar(a: Abono) {
-    setOk(null);
     setError(null);
     const oferta = a.modalidad
       ? (OFERTAS.find((o) => o.plan === a.plan_servicio && o.modalidad === a.modalidad && Boolean(o.fundador) === Boolean(a.precio_fundador))?.id ?? '')
@@ -712,7 +710,7 @@ export const Abonos: React.FC = () => {
     const { error: err } = borrador.id ? await supabase.from('abonos').update(datos).eq('id', borrador.id) : await supabase.from('abonos').insert(datos);
     setGuardando(false);
     if (err) return setError(errorAmable(err.message));
-    setOk(borrador.id ? 'Abono actualizado.' : 'Abono creado. El titular ya lo ve en Pagos para aceptarlo y activarlo.');
+    avisar(borrador.id ? 'Abono actualizado.' : 'Abono creado. El titular ya lo ve en Pagos para aceptarlo y activarlo.');
     setBorrador(null);
     void cargar();
   }
@@ -811,7 +809,6 @@ export const Abonos: React.FC = () => {
         </div>
       )}
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {borrador && (
         <form onSubmit={guardar} className="bg-marfil-oscuro p-6 desk:p-8 space-y-5 max-w-[720px]">
@@ -1039,11 +1036,10 @@ export const Abonos: React.FC = () => {
                           alEditar={() => editar(a)}
                           alCambiar={(m) => {
                             setError(null);
-                            setOk(m);
+                            avisar(m);
                             void cargar();
                           }}
                           alError={(m) => {
-                            setOk(null);
                             setError(m);
                           }}
                         />

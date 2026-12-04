@@ -10,6 +10,7 @@ import { seccionPersona, type ModeloPropio } from '../pedidos/propio';
 import { CARGOS_ESTANDAR, ROLES_ELEGIBLES, ROL_COMERCIAL, cargoNormal, rolDe, type IntegranteEquipo, type RolComercial } from '../crm/tipos';
 import { fechaCorta, type Area, type Documento, type Organizacion, type SeccionDocumento } from '../tipos';
 import { confirmar } from '../confirmar';
+import { avisar as mostrarAviso } from '../avisar';
 
 import { mensajeAmable } from '../errores';
 import { claseBotonHero } from '../../Button';
@@ -80,7 +81,6 @@ export const Documentos: React.FC = () => {
   const [areasTocadas, setAreasTocadas] = useState(false);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   // Aviso por mail de un documento nuevo de una empresa. Se propone siempre y se puede destildar.
   const [avisar, setAvisar] = useState(true);
@@ -132,7 +132,6 @@ export const Documentos: React.FC = () => {
     setArchivo(null);
     setAreasTocadas(Boolean(b.id));
     setError(null);
-    setOk(null);
     requestAnimationFrame(() => formulario.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
@@ -223,7 +222,6 @@ export const Documentos: React.FC = () => {
     e.preventDefault();
     if (!supabase || !borrador) return;
     setError(null);
-    setOk(null);
     const conArchivo = borrador.contenido === 'archivo';
     const url = borrador.url.trim();
     if (!borrador.titulo.trim()) return setError('Poné un título.');
@@ -352,7 +350,7 @@ export const Documentos: React.FC = () => {
       nota = r.ok ? `Documento cargado. Avisamos por mail a ${r.avisados} ${r.avisados === 1 ? 'persona' : 'personas'}.` : `Documento cargado, pero el aviso por mail no salió. ${r.error ?? ''}`;
     }
     setGuardando(false);
-    setOk(nota + notaModelo);
+    mostrarAviso(nota + notaModelo);
     cerrar();
     void cargar();
   }
@@ -360,12 +358,11 @@ export const Documentos: React.FC = () => {
   async function borrar(d: Documento) {
     if (!supabase || !(await confirmar({ titulo: `¿Eliminar «${d.titulo}»?`, detalle: d.archivo_ruta ? 'Deja de estar disponible en el portal y se borra su archivo.' : 'Deja de estar disponible en el portal.', accion: 'Eliminar' }))) return;
     setError(null);
-    setOk(null);
     const { error: err } = await supabase.from('documentos').delete().eq('id', d.id);
     if (err) return setError(mensajeAmable(err));
     if (d.archivo_ruta) await supabase.storage.from(BUCKET_DOCUMENTOS).remove([d.archivo_ruta]);
     if (borrador?.id === d.id) cerrar();
-    setOk('Documento eliminado.');
+    mostrarAviso('Documento eliminado.');
     void cargar();
   }
 
@@ -392,7 +389,6 @@ export const Documentos: React.FC = () => {
         Los archivos quedan privados y se bajan con un enlace que vence en un minuto. Cada descarga de un cliente queda en el Registro de accesos.
       </p>
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {borrador ? (
         <form ref={formulario} onSubmit={guardar} className="bg-marfil-oscuro p-6 desk:p-8 space-y-6 max-w-[760px]" style={{ scrollMarginTop: 120 }}>

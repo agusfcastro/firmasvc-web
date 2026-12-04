@@ -9,6 +9,7 @@ import { VARIABLES, simboloMoneda } from '../../../api/_lib/variables';
 import { dinero, nombreMonedaCrm, opcionesMoneda, type Servicio } from './tipos';
 import { mensajeAmable } from '../errores';
 import { Selector } from '../campos';
+import { avisar } from '../avisar';
 
 /**
  * Servicios que vende cada empresa. Los carga el titular (o FIRMA) y el
@@ -61,7 +62,6 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
   const [lista, setLista] = useState<Fila[]>([]);
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const soloLectura = Boolean(useVistaPrevia()) || !puedeGestionar;
   const [modelos, setModelos] = useState<Modelo[]>([]);
@@ -93,11 +93,10 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError('El mail de quien firma no es válido.');
     setGuardandoFirmante(true);
     setError(null);
-    setOk(null);
     const { error: err } = await supabase.rpc('organizacion_firmante', { p_org: orgId, p_nombre: firmante.nombre, p_email: email });
     setGuardandoFirmante(false);
     if (err) return setError(mensajeAmable(err));
-    setOk('Listo. Esa persona firma los contratos por la empresa.');
+    avisar('Listo. Esa persona firma los contratos por la empresa.');
   }
 
   const nombreModelo = (id: string | null | undefined) => modelos.find((m) => m.id === id)?.titulo ?? null;
@@ -120,7 +119,6 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
 
     setGuardando(true);
     setError(null);
-    setOk(null);
     const datos: Record<string, unknown> = {
       nombre,
       precio,
@@ -139,7 +137,7 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
       : await supabase.from('crm_servicios').insert({ ...datos, organizacion_id: orgId, clave });
     setGuardando(false);
     if (err) return setError(/duplicate|unique/i.test(err.message) ? `Ya hay un servicio con el código ${clave}.` : mensajeAmable(err));
-    setOk(borrador.id ? 'Servicio actualizado.' : 'Servicio agregado. Ya aparece al cargar una venta.');
+    avisar(borrador.id ? 'Servicio actualizado.' : 'Servicio agregado. Ya aparece al cargar una venta.');
     setBorrador(null);
     void cargar();
   }
@@ -180,7 +178,6 @@ export const Servicios: React.FC<{ orgId: string; orgNombre: string; esAdmin: bo
       />
       <div className="wrap py-10 desk:py-12 flex flex-col gap-8">
         {error && <Aviso tipo="error">{error}</Aviso>}
-        {ok && <Aviso tipo="ok">{ok}</Aviso>}
         {!puedeGestionar && <Aviso tipo="info">Los servicios los carga el titular de la empresa.</Aviso>}
 
         {borrador && (

@@ -4,6 +4,7 @@ import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Etiqueta, claseInput } from '../ui';
 import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
 import { mensajeAmable } from '../errores';
 const ZONA = 'America/Argentina/Buenos_Aires';
@@ -68,7 +69,6 @@ export const NewsletterAdmin: React.FC = () => {
   const [lista, setLista] = useState<Newsletter[]>([]);
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
   async function cargar() {
@@ -93,7 +93,6 @@ export const NewsletterAdmin: React.FC = () => {
     if ([b.video_url, b.articulo_url].some((u) => u && !/^https:\/\//.test(u))) return setError('Los enlaces tienen que empezar con https://');
     setGuardando(true);
     setError(null);
-    setOk(null);
     const datos = {
       semana: b.semana,
       video_titulo: b.video_titulo || null,
@@ -122,19 +121,17 @@ export const NewsletterAdmin: React.FC = () => {
     if (activa && n.semana < diaDe(new Date())) return setError('Ese lunes ya pasó. Cambiá la fecha para activarla.');
     if (activa && !(await confirmar({ titulo: '¿Activar el envío?', detalle: `Sale el ${fechaLarga(n.semana)} a las 9 a todos los usuarios de las empresas activas.`, accion: 'Activar el envío', peligro: false }))) return;
     setError(null);
-    setOk(null);
     const { error: err } = await supabase.from('newsletters').update({ activa, actualizado_en: new Date().toISOString() }).eq('id', n.id);
     if (err) return setError(mensajeAmable(err));
-    setOk(activa ? `Envío activado para el ${fechaLarga(n.semana)} a las 9.` : 'Envío desactivado. Ese lunes no sale el mail.');
+    avisar(activa ? `Envío activado para el ${fechaLarga(n.semana)} a las 9.` : 'Envío desactivado. Ese lunes no sale el mail.');
     void cargar();
   }
 
   async function prueba(n: Newsletter) {
     setError(null);
-    setOk(null);
     const fallo = await enviarPrueba(n.id);
     if (fallo) setError(fallo);
-    else setOk('Te mandamos la prueba a tu mail. Es la versión que reciben closers y setters, sin el resumen de la empresa.');
+    else avisar('Te mandamos la prueba a tu mail. Es la versión que reciben closers y setters, sin el resumen de la empresa.');
   }
 
   const campo = (k: keyof Borrador) => ({
@@ -148,7 +145,6 @@ export const NewsletterAdmin: React.FC = () => {
         Sale los lunes a las 9 a todos los usuarios de las empresas activas, con un video y un artículo. Al titular y al Account Manager les llega en el mismo mail el resumen de su empresa y los vencimientos de la semana. Solo sale si activás el envío; sin una newsletter activa, ese lunes no sale nada.
       </p>
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
       {borrador ? (
         <form onSubmit={guardar} className="bg-marfil-oscuro p-6 desk:p-8 space-y-5 max-w-[680px]">
           <h2 className="h3">{borrador.id ? 'Editar newsletter' : 'Nueva newsletter'}</h2>

@@ -47,6 +47,7 @@
 
 /* Ventanas */
 @import "@heroui/styles/components/alert-dialog.css" layer(components);
+@import "@heroui/styles/components/toast.css" layer(components);
 
 /* Menús, globos y paginación */
 @import "@heroui/styles/components/popover.css" layer(components);

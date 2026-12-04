@@ -11,6 +11,7 @@ import { TIPOS_LOGO, borrarArchivoLogo, fijarLogo, subirLogo } from '../logos';
 import { INCLUYE_PLAN, ROTULO_PLAN, type Plan } from '../planes';
 import { MONEDAS_CRM } from '../crm/tipos';
 import { confirmar } from '../confirmar';
+import { avisar } from '../avisar';
 
 import { mensajeAmable } from '../errores';
 type Borrador = Pick<Organizacion, 'nombre' | 'razon_social' | 'pais' | 'activa' | 'notas'> & {
@@ -34,7 +35,6 @@ export const Clientes: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [previa, setPrevia] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [borrando, setBorrando] = useState(false);
   const [reiniciando, setReiniciando] = useState(false);
   const [usuariosDemo, setUsuariosDemo] = useState<RespuestaAdmin['usuarios']>(undefined);
@@ -133,7 +133,7 @@ export const Clientes: React.FC = () => {
     setBorrando(false);
     if (!r.ok) return setError(r.error ?? 'No se pudo borrar la empresa.');
     setBorrador(null);
-    setOk(`${o.nombre} se borró del portal.`);
+    avisar(`${o.nombre} se borró del portal.`);
     void cargar();
   }
 
@@ -142,12 +142,11 @@ export const Clientes: React.FC = () => {
     if (existe && !(await confirmar({ titulo: '¿Reiniciar la empresa demo?', detalle: 'Se borran sus clientes, casos, asuntos y envíos a firma, y se cargan los datos ficticios de nuevo. Los usuarios quedan.', accion: 'Reiniciar' }))) return;
     setReiniciando(true);
     setError(null);
-    setOk(null);
     const r = await llamarApiAdmin({ accion: 'demo' });
     setReiniciando(false);
     if (!r.ok) return setError(r.error ?? 'No se pudo preparar la demo.');
     setUsuariosDemo(r.usuarios);
-    setOk(existe ? 'La demo quedó como nueva.' : 'Empresa demo creada, con sus usuarios y datos ficticios.');
+    avisar(existe ? 'La demo quedó como nueva.' : 'Empresa demo creada, con sus usuarios y datos ficticios.');
     void cargar();
   }
 
@@ -156,7 +155,6 @@ export const Clientes: React.FC = () => {
   return (
     <div className="space-y-6">
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {ok && <Aviso tipo="ok">{ok}</Aviso>}
 
       {borrador ? (
         <form onSubmit={guardar} className="bg-marfil-oscuro p-6 desk:p-8 space-y-5 max-w-[680px]">

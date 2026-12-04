@@ -7,6 +7,7 @@ import { useVistaPrevia } from '../vistaPrevia';
 import { CARGOS_ESTANDAR, ROLES_ELEGIBLES, ROL_COMERCIAL, cargoNormal, rolDe, type IntegranteEquipo, type RolComercial } from './tipos';
 import { mensajeAmable } from '../errores';
 import { Selector } from '../campos';
+import { avisar } from '../avisar';
 
 /**
  * Equipo comercial de la empresa: closers, setters y Account Managers,
@@ -34,7 +35,6 @@ export const Equipo: React.FC<{ orgId: string; orgNombre: string; puedeGestionar
   const [lista, setLista] = useState<IntegranteEquipo[]>([]);
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const soloLectura = Boolean(useVistaPrevia()) || !puedeGestionar;
 
@@ -59,7 +59,6 @@ export const Equipo: React.FC<{ orgId: string; orgNombre: string; puedeGestionar
 
     setGuardando(true);
     setError(null);
-    setOk(null);
     const cargo = borrador.rol_comercial === 'otro' ? cargoNormal(borrador.cargo) : '';
     if (cargo.length === 1) return setError('Escribí el rol completo.');
     const tenia = Boolean(borrador.id && lista.find((m) => m.id === borrador.id)?.cargo);
@@ -70,7 +69,7 @@ export const Equipo: React.FC<{ orgId: string; orgNombre: string; puedeGestionar
       : await supabase.from('equipo_miembros').insert({ ...datos, organizacion_id: orgId });
     setGuardando(false);
     if (err) return setError(/duplicate|unique/i.test(err.message) ? `Ya hay alguien del equipo con el mail ${email}.` : mensajeAmable(err));
-    setOk(borrador.id ? 'Datos actualizados.' : 'Listo. Ya se puede asignar a los clientes.');
+    avisar(borrador.id ? 'Datos actualizados.' : 'Listo. Ya se puede asignar a los clientes.');
     setBorrador(null);
     void cargar();
   }
@@ -99,7 +98,6 @@ export const Equipo: React.FC<{ orgId: string; orgNombre: string; puedeGestionar
       />
       <div className="wrap py-10 desk:py-12 flex flex-col gap-8">
         {error && <Aviso tipo="error">{error}</Aviso>}
-        {ok && <Aviso tipo="ok">{ok}</Aviso>}
         {!puedeGestionar && <Aviso tipo="info">El equipo lo carga el titular de la empresa.</Aviso>}
 
         {borrador && (
