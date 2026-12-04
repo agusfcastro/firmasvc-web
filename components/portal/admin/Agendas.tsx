@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Etiqueta, Interruptor, claseInput } from '../ui';
+import { Selector } from '../campos';
 import type { Agenda, Organizacion } from '../tipos';
 import { TiempoAgenda } from './TiempoAgenda';
 import { confirmar } from '../confirmar';
@@ -85,14 +86,14 @@ export const Agendas: React.FC = () => {
               <input type="number" className={claseInput} value={borrador.orden} onChange={(e) => setBorrador({ ...borrador, orden: Number(e.target.value) })} />
             </Campo>
             <Campo etiqueta="Visible para">
-              <select className={claseInput} value={borrador.organizacion_id ?? ''} onChange={(e) => setBorrador({ ...borrador, organizacion_id: e.target.value || null })}>
+              <Selector className={claseInput} value={borrador.organizacion_id ?? ''} onChange={(e) => setBorrador({ ...borrador, organizacion_id: e.target.value || null })}>
                 <option value="">Todos los clientes</option>
                 {orgs.map((o) => (
                   <option key={o.id} value={o.id}>
                     Solo {o.nombre}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </Campo>
           </div>
           <Campo etiqueta="Descripción">

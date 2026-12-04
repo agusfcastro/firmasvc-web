@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, claseInput } from '../ui';
+import { Selector, Fecha } from '../campos';
 import { BarraUso } from '../BarraUso';
 import { ROTULO_PLAN, diaYMes, duracion, periodoAgenda, usoAgenda, type UsoAgenda } from '../planes';
 import type { Organizacion } from '../tipos';
@@ -97,13 +98,13 @@ export const TiempoAgenda: React.FC<{ orgs: Organizacion[] }> = ({ orgs }) => {
         </div>
         <label className="block">
           <span className="sr-only">Empresa</span>
-          <select className={`${claseInput} min-w-[220px]`} value={orgId} onChange={(e) => setOrgId(e.target.value)}>
+          <Selector className={`${claseInput} min-w-[220px]`} value={orgId} onChange={(e) => setOrgId(e.target.value)}>
             {conPlan.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.nombre} · {ROTULO_PLAN.starter}
               </option>
             ))}
-          </select>
+          </Selector>
         </label>
       </div>
 
@@ -122,7 +123,7 @@ export const TiempoAgenda: React.FC<{ orgs: Organizacion[] }> = ({ orgs }) => {
 
       <form onSubmit={cargarConsumo} className="grid gap-4 tab:grid-cols-[160px_120px_minmax(0,1fr)_auto] items-end">
         <Campo etiqueta="Fecha">
-          <input type="date" required className={claseInput} value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} />
+          <Fecha required className={claseInput} value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} />
         </Campo>
         <Campo etiqueta="Minutos">
           <input type="number" required min={1} max={600} className={claseInput} value={form.minutos} onChange={(e) => setForm({ ...form, minutos: e.target.value })} />

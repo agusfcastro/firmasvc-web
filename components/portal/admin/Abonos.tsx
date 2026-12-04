@@ -3,6 +3,7 @@ import { Plus, RefreshCw } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Campo, Cifras, Etiqueta, Monto, claseInput } from '../ui';
+import { Selector, Fecha } from '../campos';
 import type { Organizacion } from '../tipos';
 import {
   ESTADO_ABONO,
@@ -304,7 +305,7 @@ const Detalle: React.FC<{
               </span>
             ) : (
               <form onSubmit={guardarVigencia} className="flex flex-wrap items-center gap-2">
-                <input type="date" aria-label="Vigente hasta" className={`${claseInput} max-w-[180px]`} value={vigencia} onChange={(e) => setVigencia(e.target.value)} />
+                <Fecha aria-label="Vigente hasta" className={`${claseInput} max-w-[180px]`} value={vigencia} onChange={(e) => setVigencia(e.target.value)} />
                 <Button type="submit" size="sm" disabled={ocupado !== ''}>
                   {ocupado === 'vigencia' ? 'Guardando…' : 'Guardar'}
                 </Button>
@@ -401,26 +402,26 @@ const Detalle: React.FC<{
                 <p className="text-sm font-medium">Registrar pago manual</p>
                 <div className="grid gap-3 grid-cols-2">
                   <Campo etiqueta="Fecha">
-                    <input required type="date" max={hoy()} className={claseInput} value={manual.fecha} onChange={(e) => setManual({ ...manual, fecha: e.target.value })} />
+                    <Fecha required max={hoy()} className={claseInput} value={manual.fecha} onChange={(e) => setManual({ ...manual, fecha: e.target.value })} />
                   </Campo>
                   <Campo etiqueta="Moneda">
-                    <select className={claseInput} value={manual.moneda} onChange={(e) => setManual({ ...manual, moneda: e.target.value as MonedaAbono, medio: medioPorMoneda(e.target.value) })}>
+                    <Selector className={claseInput} value={manual.moneda} onChange={(e) => setManual({ ...manual, moneda: e.target.value as MonedaAbono, medio: medioPorMoneda(e.target.value) })}>
                       <option value="ARS">ARS</option>
                       <option value="USD">USD</option>
-                    </select>
+                    </Selector>
                   </Campo>
                 </div>
                 <Campo etiqueta="Monto recibido">
                   <input required type="number" inputMode="decimal" step="0.01" min="0.01" className={claseInput} value={manual.monto} onChange={(e) => setManual({ ...manual, monto: e.target.value })} />
                 </Campo>
                 <Campo etiqueta="Medio">
-                  <select className={claseInput} value={manual.medio} onChange={(e) => setManual({ ...manual, medio: e.target.value })}>
+                  <Selector className={claseInput} value={manual.medio} onChange={(e) => setManual({ ...manual, medio: e.target.value })}>
                     {Object.entries(MEDIO_MANUAL).map(([k, v]) => (
                       <option key={k} value={k}>
                         {v}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </Campo>
                 <Campo etiqueta="Nota" ayuda="Opcional. Por ejemplo, el número de operación. La ve el cliente en su historial.">
                   <input maxLength={300} className={claseInput} value={manual.nota} onChange={(e) => setManual({ ...manual, nota: e.target.value })} />
@@ -817,20 +818,20 @@ export const Abonos: React.FC = () => {
         <form onSubmit={guardar} className="bg-marfil-oscuro p-6 desk:p-8 space-y-5 max-w-[720px]">
           <h2 className="h3">{borrador.id ? 'Editar abono' : 'Nuevo abono'}</h2>
           <Campo etiqueta="Empresa">
-            <select className={claseInput} value={borrador.organizacion_id} onChange={(e) => cambiarEmpresa(e.target.value)}>
+            <Selector className={claseInput} value={borrador.organizacion_id} onChange={(e) => cambiarEmpresa(e.target.value)}>
               {orgs.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.nombre}
                   {o.activa ? '' : ' (inactiva)'}
                 </option>
               ))}
-            </select>
+            </Selector>
           </Campo>
           <Campo
             etiqueta="Oferta"
             ayuda="Completa el concepto y los montos con los de /planes. Si el cliente paga otro monto, cambialo abajo. El plan de la empresa se elige en Clientes."
           >
-            <select className={claseInput} value={borrador.oferta} onChange={(e) => elegirOferta(e.target.value)}>
+            <Selector className={claseInput} value={borrador.oferta} onChange={(e) => elegirOferta(e.target.value)}>
               {OFERTAS.map((o) => {
                 const sinLugar = Boolean(o.fundador) && !(borrador.id && borrador.fundador) && (!fundadorVigente || lugaresFundador(borrador.organizacion_id) <= 0);
                 return (
@@ -841,7 +842,7 @@ export const Abonos: React.FC = () => {
                 );
               })}
               <option value="">Monto especial, sin esquema</option>
-            </select>
+            </Selector>
           </Campo>
           <Campo etiqueta="Concepto" ayuda="Lo ve el cliente en el portal y en la página de pago. Por ejemplo, Abono mensual de asesoría legal.">
             <input required maxLength={120} className={claseInput} value={borrador.concepto} onChange={(e) => setBorrador({ ...borrador, concepto: e.target.value })} />
@@ -880,10 +881,10 @@ export const Abonos: React.FC = () => {
                       : 'En dólares. dLocal Go le cobra al cliente en su moneda local al momento de cada pago.'
                   }
                 >
-                  <select className={claseInput} value={borrador.cobro} onChange={(e) => setBorrador({ ...borrador, cobro: e.target.value === 'ARS' ? 'ARS' : 'USD' })}>
+                  <Selector className={claseInput} value={borrador.cobro} onChange={(e) => setBorrador({ ...borrador, cobro: e.target.value === 'ARS' ? 'ARS' : 'USD' })}>
                     <option value="USD">USD, dólares</option>
                     <option value="ARS">ARS, pesos al dólar cripto</option>
-                  </select>
+                  </Selector>
                 </Campo>
               </div>
               <p className="text-sm text-piedra">
@@ -916,16 +917,16 @@ export const Abonos: React.FC = () => {
               />
             </Campo>
             <Campo etiqueta="Moneda" ayuda="En dólares, dLocal Go le cobra al cliente en su moneda local al momento de cada pago.">
-              <select className={claseInput} value={borrador.moneda} onChange={(e) => cambiarMoneda(e.target.value as MonedaAbono)}>
+              <Selector className={claseInput} value={borrador.moneda} onChange={(e) => cambiarMoneda(e.target.value as MonedaAbono)}>
                 <option value="ARS">ARS, pesos argentinos</option>
                 <option value="USD">USD, dólares</option>
-              </select>
+              </Selector>
             </Campo>
             <Campo etiqueta="Periodicidad" ayuda="Cada 3 meses es un solo débito por el trimestre, por adelantado.">
-              <select className={claseInput} value={borrador.periodo} onChange={(e) => setBorrador({ ...borrador, periodo: Number(e.target.value) === 3 ? 3 : 1 })}>
+              <Selector className={claseInput} value={borrador.periodo} onChange={(e) => setBorrador({ ...borrador, periodo: Number(e.target.value) === 3 ? 3 : 1 })}>
                 <option value={1}>Mensual</option>
                 <option value={3}>Cada 3 meses</option>
-              </select>
+              </Selector>
             </Campo>
           </div>
           )}
@@ -933,7 +934,7 @@ export const Abonos: React.FC = () => {
             <input required type="email" className={claseInput} value={borrador.email_pagador} onChange={(e) => setBorrador({ ...borrador, email_pagador: e.target.value })} />
           </Campo>
           <Campo etiqueta="Vigente hasta" ayuda="Opcional. La fecha pactada de fin del abono. Es informativa: no frena los débitos ni lo da de baja.">
-            <input type="date" className={claseInput} value={borrador.vigente_hasta} onChange={(e) => setBorrador({ ...borrador, vigente_hasta: e.target.value })} />
+            <Fecha className={claseInput} value={borrador.vigente_hasta} onChange={(e) => setBorrador({ ...borrador, vigente_hasta: e.target.value })} />
           </Campo>
           {disp && !disp.dlocalgo && <Aviso tipo="info">dLocal Go no está disponible todavía. Podés guardar el borrador y el titular lo activa cuando esté configurado.</Aviso>}
           <div className="flex flex-wrap gap-3">
