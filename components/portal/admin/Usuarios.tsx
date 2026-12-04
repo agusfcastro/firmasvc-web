@@ -5,6 +5,7 @@ import { supabase } from '../supabase';
 import { llamarApiAdmin, type RespuestaAdmin } from '../useSesion';
 import { BotonCopiar } from '../crm/firma';
 import { Aviso, Campo, Etiqueta, claseInput } from '../ui';
+import { Selector } from '../campos';
 import { iniciarVistaPrevia } from '../vistaPrevia';
 import { AYUDA_ROL, ROLES_CLIENTE, ROTULO_ROL, fechaCorta, type Area, type Organizacion, type Perfil, type Rol, type RolCliente } from '../tipos';
 
@@ -153,7 +154,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
             <input required className={claseInput} value={borrador.nombre} onChange={(e) => setBorrador({ ...borrador, nombre: e.target.value })} />
           </Campo>
           <Campo etiqueta="Rol">
-            <select
+            <Selector
               className={claseInput}
               value={borrador.rol}
               disabled={borrador.usuario_id === yo.id}
@@ -165,12 +166,12 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
                 </option>
               ))}
               <option value="admin">{ROTULO_ROL.admin}</option>
-            </select>
+            </Selector>
           </Campo>
           {borrador.rol !== 'admin' && <p className="text-xs text-piedra -mt-3">{AYUDA_ROL[borrador.rol as RolCliente]}</p>}
           {borrador.rol !== 'admin' && (
             <Campo etiqueta="Cliente">
-              <select required className={claseInput} value={borrador.organizacion_id} onChange={(e) => setBorrador({ ...borrador, organizacion_id: e.target.value })}>
+              <Selector required className={claseInput} value={borrador.organizacion_id} onChange={(e) => setBorrador({ ...borrador, organizacion_id: e.target.value })}>
                 <option value="">Elegí un cliente</option>
                 {orgs
                   .filter((o) => o.activa || o.id === borrador.organizacion_id)
@@ -179,7 +180,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
                       {o.nombre}
                     </option>
                   ))}
-              </select>
+              </Selector>
             </Campo>
           )}
           {borrador.rol === 'admin' && <Aviso tipo="info">Un admin FIRMA ve y edita la información de todos los clientes. Dalo solo a tu equipo interno.</Aviso>}
@@ -228,7 +229,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
             <UserPlus size={16} /> Invitar usuario
           </Button>
           <div className="flex-1" />
-          <select className={`${claseInput} !w-auto min-w-[200px]`} value={filtroOrg} onChange={(e) => setFiltroOrg(e.target.value)} aria-label="Filtrar por cliente">
+          <Selector className={`${claseInput} !w-auto min-w-[200px]`} value={filtroOrg} onChange={(e) => setFiltroOrg(e.target.value)} aria-label="Filtrar por cliente">
             <option value="todas">Todos los clientes</option>
             <option value="firma">Equipo FIRMA</option>
             {orgs.map((o) => (
@@ -236,7 +237,7 @@ export const Usuarios: React.FC<{ yo: Perfil }> = ({ yo }) => {
                 {o.nombre}
               </option>
             ))}
-          </select>
+          </Selector>
           <input className={`${claseInput} !w-full tab:!w-64`} placeholder="Buscar por nombre o mail" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
         </div>
       )}
