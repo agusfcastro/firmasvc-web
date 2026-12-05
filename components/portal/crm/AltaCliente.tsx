@@ -11,6 +11,7 @@ import { rolDe, dinero, hoyISO, nombreMonedaCrm, type IntegranteEquipo, type Ser
 import { simboloMoneda } from '../../../api/_lib/variables';
 import { CampoVariable, sinVacios } from './variablesPropias';
 import { DatosCliente, filaIdentidad } from './DatosCliente';
+import { AreaTexto } from '../AreaTexto';
 import { Selector, Fecha } from '../campos';
 
 /** Valor de la lista para asignar a alguien que todavía no está en Equipo. */
@@ -604,9 +605,9 @@ export const AltaCliente: React.FC<{ orgId: string; esAdmin: boolean; orgNombre:
         etiqueta="Condiciones acordadas (opcional)"
         ayuda="Va tal cual al contrato, como cláusula de condiciones particulares, y nadie lo reescribe. Escribilo como querés que lo lea el cliente, con montos, plazos y fechas concretas. Si no sabés cómo ponerlo, pedinos la redacción antes de mandar a firmar."
       >
-        <textarea
+        <AreaTexto
           rows={3}
-          className={`${claseInput} h-auto py-2`}
+          className={`${claseInput} h-auto min-h-[96px] py-2`}
           placeholder="Ej. Si EL CLIENTE abona el total dentro de las 48 horas de la firma, se bonifica el 10% del precio."
           value={f.condiciones}
           onChange={(e) => set('condiciones', e.target.value)}
@@ -614,7 +615,7 @@ export const AltaCliente: React.FC<{ orgId: string; esAdmin: boolean; orgNombre:
       </Campo>
 
       <Campo etiqueta="Notas">
-        <textarea rows={3} className={`${claseInput} h-auto py-2`} value={f.notas} onChange={(e) => set('notas', e.target.value)} />
+        <AreaTexto rows={3} className={`${claseInput} h-auto min-h-[96px] py-2`} value={f.notas} onChange={(e) => set('notas', e.target.value)} />
       </Campo>
 
       <div className="flex flex-col gap-3 items-start">

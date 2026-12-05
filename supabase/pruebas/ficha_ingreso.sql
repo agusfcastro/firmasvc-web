@@ -106,6 +106,28 @@ exception when check_violation then null;
 end $$;
 select pruebas.ok((select subido_por from public.ficha_ingreso_archivos) = '00000000-0000-0000-0000-0000000000a1', 'el archivo queda a nombre de quien lo subió');
 
+-- Sin contar qué vende y qué incluye, no se envía: con eso se arma el contrato de servicio (0085).
+do $$
+begin
+  perform public.ficha_ingreso_enviar('aaaaaaaa-0000-0000-0000-000000000000');
+  raise exception 'FALLÓ: se envió sin contar el servicio';
+exception when raise_exception then
+  if sqlerrm like 'FALLÓ%' then raise; end if;
+end $$;
+update public.fichas_ingreso set respuestas = respuestas || '{"servicio": {"que_vende": "Mentoría de 12 semanas"}}'::jsonb;
+do $$
+begin
+  perform public.ficha_ingreso_enviar('aaaaaaaa-0000-0000-0000-000000000000');
+  raise exception 'FALLÓ: se envió sin contar qué incluye';
+exception when raise_exception then
+  if sqlerrm like 'FALLÓ%' then raise; end if;
+end $$;
+update public.fichas_ingreso set respuestas = respuestas || '{"servicio": {"que_vende": "Mentoría de 12 semanas", "incluye": "Una llamada por semana"}}'::jsonb;
+
+-- El material del servicio se sube con su tipo (0085).
+insert into public.ficha_ingreso_archivos (organizacion_id, tipo, ruta, nombre)
+values ('aaaaaaaa-0000-0000-0000-000000000000', 'material', 'aaaaaaaa-0000-0000-0000-000000000000/temario.pptx', 'temario.pptx');
+
 -- Ahora sí se envía.
 select public.ficha_ingreso_enviar('aaaaaaaa-0000-0000-0000-000000000000');
 select pruebas.ok((select estado = 'enviada' and enviada_por = '00000000-0000-0000-0000-0000000000a1' from public.fichas_ingreso), 'la ficha queda enviada');
@@ -121,7 +143,7 @@ begin
 exception when insufficient_privilege then null;
 end $$;
 delete from public.ficha_ingreso_archivos;
-select pruebas.ok((select count(*) from public.ficha_ingreso_archivos) = 1, 'enviada, no se borran sus archivos');
+select pruebas.ok((select count(*) from public.ficha_ingreso_archivos) = 2, 'enviada, no se borran sus archivos');
 
 -- El resto de la empresa y la otra empresa no la ven.
 select pruebas.como('00000000-0000-0000-0000-0000000000a2');
@@ -144,7 +166,7 @@ select pruebas.ok((select count(*) from public.fichas_ingreso) = 0, 'FIRMA sin s
 -- FIRMA la devuelve con una nota y el titular la puede corregir.
 select pruebas.como('00000000-0000-0000-0000-0000000000ad', 'aal2');
 select pruebas.ok((select count(*) from public.fichas_ingreso) = 1, 'FIRMA ve la ficha');
-select pruebas.ok((select count(*) from public.ficha_ingreso_archivos) = 1, 'FIRMA ve los archivos');
+select pruebas.ok((select count(*) from public.ficha_ingreso_archivos) = 2, 'FIRMA ve los archivos');
 select public.ficha_ingreso_revisar('aaaaaaaa-0000-0000-0000-000000000000', 'devolver', 'Falta el link de la landing.');
 select pruebas.ok((select estado = 'borrador' and nota_firma is not null from public.fichas_ingreso), 'devuelta, vuelve a borrador con la nota');
 

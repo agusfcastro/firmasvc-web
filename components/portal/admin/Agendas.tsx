@@ -10,7 +10,7 @@ import { confirmar } from '../confirmar';
 
 import { mensajeAmable } from '../errores';
 type Borrador = Omit<Agenda, 'id'> & { id?: string };
-const VACIO: Borrador = { organizacion_id: null, titulo: '', descripcion: '', duracion_min: 30, url: '', orden: 0, activa: true };
+const VACIO: Borrador = { organizacion_id: null, titulo: '', descripcion: '', duracion_min: 30, url: '', orden: 0, activa: true, en_ficha: false };
 
 export const Agendas: React.FC = () => {
   const [lista, setLista] = useState<Agenda[]>([]);
@@ -48,6 +48,7 @@ export const Agendas: React.FC = () => {
       url: borrador.url.trim(),
       orden: Number(borrador.orden) || 0,
       activa: borrador.activa,
+      en_ficha: Boolean(borrador.en_ficha),
     };
     const { error: err } = borrador.id ? await supabase.from('agendas').update(datos).eq('id', borrador.id) : await supabase.from('agendas').insert(datos);
     setGuardando(false);
@@ -100,6 +101,7 @@ export const Agendas: React.FC = () => {
             <textarea rows={3} className={`${claseInput} h-auto py-3`} value={borrador.descripcion ?? ''} onChange={(e) => setBorrador({ ...borrador, descripcion: e.target.value })} />
           </Campo>
           <Interruptor activo={borrador.activa} alCambiar={(v) => setBorrador({ ...borrador, activa: v })} etiqueta="Visible en el portal" />
+          <Interruptor activo={Boolean(borrador.en_ficha)} alCambiar={(v) => setBorrador({ ...borrador, en_ficha: v })} etiqueta="Reunión de la ficha de ingreso" ayuda="La reserva el cliente desde la ficha para reunirnos con su equipo de servicio. No se lista en Agenda. En la página de reserva poné un aviso mínimo de 48 horas." />
           <div className="flex gap-3">
             <Button type="submit" disabled={guardando}>
               {guardando ? 'Guardando…' : 'Guardar'}
@@ -144,7 +146,10 @@ export const Agendas: React.FC = () => {
                 </td>
                 <td>{nombreOrg(a.organizacion_id)}</td>
                 <td>{a.duracion_min ? `${a.duracion_min} min` : '·'}</td>
-                <td>{a.activa ? <Etiqueta tono="bosque">Visible</Etiqueta> : <Etiqueta>Oculta</Etiqueta>}</td>
+                <td>
+                  {a.activa ? <Etiqueta tono="bosque">Visible</Etiqueta> : <Etiqueta>Oculta</Etiqueta>}
+                  {a.en_ficha && <Etiqueta>Ficha de ingreso</Etiqueta>}
+                </td>
                 <td className="text-right whitespace-nowrap">
                   <button type="button" className="underline underline-offset-4 hover:text-bosque mr-4" onClick={() => setBorrador({ ...a })}>
                     Editar

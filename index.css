@@ -627,6 +627,15 @@ a.tarjeta-servicio { color: inherit; text-decoration: none; }
   --radius: 0.625rem;
 }
 
+/* Los textos largos del portal crecen con lo que se escribe, como un documento y no como una
+   respuesta corta. Va con :where() para que las clases de alto de cada campo sigan mandando.
+   AreaTexto (components/portal/AreaTexto.tsx) hace lo mismo en los navegadores sin field-sizing. */
+:where(.portal textarea.input, textarea.campo-crece) {
+  field-sizing: content;
+  min-height: 5.5em;
+  max-height: 70vh;
+}
+
 /* Campos nativos con el estilo de HeroUI. claseInput (components/portal/ui.tsx) les pone .input;
    acá el selector nativo toma la flecha del Select de HeroUI y las casillas el color de la marca,
    hasta que cada pantalla pase a los componentes de HeroUI. */

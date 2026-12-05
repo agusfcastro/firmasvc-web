@@ -51,6 +51,7 @@ import { mensajeAmable } from './errores';
 import { claseBotonHero } from '../Button';
 import { confirmar } from './confirmar';
 import { avisar } from './avisar';
+import { AreaTexto } from './AreaTexto';
 
 /**
  * Estado de asuntos en /portal/asuntos y /portal/asuntos/:id.
@@ -64,6 +65,8 @@ import { avisar } from './avisar';
  */
 
 const claseTextarea = `${claseInput.replace('h-10', 'min-h-[110px]')} py-3 leading-[1.5]`;
+/** Una línea que crece si el texto no entra. */
+const claseCrece = `${claseInput.replace('h-10', 'min-h-10')} py-2 leading-[1.5]`;
 
 const rotuloEstado = (e: EstadoAsunto, esFirma: boolean) => (esFirma ? ESTADO_ASUNTO[e].firma : ESTADO_ASUNTO[e].cliente);
 
@@ -428,7 +431,7 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
                   </Campo>
                 </div>
                 <Campo etiqueta="Próximo paso" ayuda="Opcional. Qué sigue y quién lo hace.">
-                  <input maxLength={300} className={claseInput} value={borrador.proximo_paso} onChange={(e) => cambiar({ proximo_paso: e.target.value })} />
+                  <AreaTexto sinDictado rows={1} maxLength={300} className={claseCrece} value={borrador.proximo_paso} onChange={(e) => cambiar({ proximo_paso: e.target.value })} />
                 </Campo>
               </>
             )}
@@ -436,7 +439,7 @@ const Lista: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = (
               etiqueta={esFirma ? 'Primera novedad' : 'Qué pasó'}
               ayuda={esFirma ? 'Opcional. Queda en el historial del asunto.' : 'Queda como primer mensaje del chat y le avisamos a FIRMA por mail.'}
             >
-              <textarea required={!esFirma} maxLength={4000} className={claseTextarea} value={borrador.novedad} onChange={(e) => cambiar({ novedad: e.target.value })} />
+              <AreaTexto required={!esFirma} maxLength={4000} className={claseTextarea} value={borrador.novedad} onChange={(e) => cambiar({ novedad: e.target.value })} />
             </Campo>
             {esFirma && borrador.novedad.trim() && (
               <label className="flex items-center gap-3 text-[15px] cursor-pointer">
@@ -915,7 +918,7 @@ const Detalle: React.FC<{ id: string; perfil: Perfil }> = ({ id, perfil }) => {
                 </>
               )}
               <Campo etiqueta="Próximo paso">
-                <input maxLength={300} className={claseInput} value={edicion.proximo_paso} onChange={(e) => setEdicion({ ...edicion, proximo_paso: e.target.value })} />
+                <AreaTexto sinDictado rows={1} maxLength={300} className={claseCrece} value={edicion.proximo_paso} onChange={(e) => setEdicion({ ...edicion, proximo_paso: e.target.value })} />
               </Campo>
               <Campo etiqueta="Vence">
                 <Fecha className={claseInput} value={edicion.vence_en} onChange={(e) => setEdicion({ ...edicion, vence_en: e.target.value })} />
@@ -1120,12 +1123,14 @@ const Chat: React.FC<{
           <label className="sr-only" htmlFor={`chat-${asuntoId}`}>
             Mensaje
           </label>
-          <textarea
+          <AreaTexto
             id={`chat-${asuntoId}`}
             rows={2}
             maxLength={4000}
+            altoMaximo={360}
+            claseEnvoltura="flex-1 min-w-0"
             placeholder="Escribí un mensaje. Enter envía, Shift + Enter hace un salto de línea."
-            className={`${claseInput.replace('h-10', 'min-h-[52px]')} py-3 leading-[1.4] resize-none`}
+            className={`${claseInput.replace('h-10', 'min-h-[52px]')} py-3 leading-[1.4]`}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             onKeyDown={(e) => {
@@ -1205,7 +1210,7 @@ const Bitacora: React.FC<{
       {esFirma && !soloLectura ? (
         <form onSubmit={guardar} className="bg-white border border-tinta/15 p-6 flex flex-col gap-4">
           <Campo etiqueta="Nota">
-            <textarea maxLength={4000} className={claseTextarea} value={texto} onChange={(e) => setTexto(e.target.value)} />
+            <AreaTexto maxLength={4000} className={claseTextarea} value={texto} onChange={(e) => setTexto(e.target.value)} />
           </Campo>
           <div className="grid gap-4 tab:grid-cols-2">
             <Campo etiqueta="Cambiar el estado a">

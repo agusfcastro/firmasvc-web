@@ -6,7 +6,7 @@ import { Aviso, Bloque, Campo, Etiqueta, claseAreaTexto } from '../ui';
 import { fechaCorta } from '../tipos';
 import { ESTADO_INVITACION, ListaArchivos } from '../ingreso/FichaIngreso';
 import { revisarFicha } from '../ingreso/ingresoDatos';
-import { CONTRATACION, ROLES_EQUIPO, nombrePais, textoTipoNegocio, papelesDe, pideFicha, tituloArea, type ArchivoFicha, type Ficha } from '../ingreso/tipos';
+import { CONTRATACION, EXTENSIONES, MOMENTOS_FIRMA, RANGOS, ROLES_EQUIPO, nombrePais, textoTipoNegocio, papelesDe, pideFicha, tituloArea, tituloObjetivo, type ArchivoFicha, type Ficha } from '../ingreso/tipos';
 
 /**
  * Administración › Fichas de ingreso (migración 0084). Cada empresa con el estado de su ficha
@@ -125,6 +125,11 @@ const Dato: React.FC<{ titulo: string; children: React.ReactNode }> = ({ titulo,
   </div>
 );
 
+/** Respuesta larga: respeta los saltos de línea. */
+const Largo: React.FC<{ titulo: string; children: string | undefined }> = ({ titulo, children }) => (
+  <Dato titulo={titulo}>{children?.trim() ? <span className="whitespace-pre-line">{children}</span> : null}</Dato>
+);
+
 const texto = (lista: { valor: string; texto: string }[], v: string | undefined) => lista.find((x) => x.valor === v)?.texto ?? v ?? '';
 
 const Detalle: React.FC<{ org: Org; ficha: Ficha | undefined; volver: () => void; alCambiar: () => void }> = ({ org, ficha, volver, alCambiar }) => {
@@ -159,6 +164,9 @@ const Detalle: React.FC<{ org: Org; ficha: Ficha | undefined; volver: () => void
   const r = ficha?.respuestas ?? {};
   const e = r.empresa ?? {};
   const s = r.sociedad ?? {};
+  const sv = r.servicio ?? {};
+  const c = r.contrato ?? {};
+  const re = r.reunion ?? {};
 
   return (
     <div className="flex flex-col gap-6">
@@ -194,6 +202,44 @@ const Detalle: React.FC<{ org: Org; ficha: Ficha | undefined; volver: () => void
             {ficha.tiene_sociedad !== 'si' && <Dato titulo="País donde vive">{nombrePais(e.pais)}</Dato>}
           </Bloque>
 
+          <Bloque titulo="Servicio">
+            <Largo titulo="Qué vende y a quién">{sv.que_vende}</Largo>
+            <Largo titulo="Qué incluye">{sv.incluye}</Largo>
+            <Largo titulo="Qué promete">{sv.promesas}</Largo>
+            <Largo titulo="Qué no incluye">{sv.no_incluye}</Largo>
+            <Largo titulo="Precio y formas de pago">{sv.precios}</Largo>
+            <Dato titulo="Con qué cobra">{(sv.pasarelas ?? []).join(', ')}</Dato>
+            <Largo titulo="Cómo acepta las condiciones">{sv.aceptacion}</Largo>
+            <Largo titulo="Último problema con un cliente">{sv.ultimo_problema}</Largo>
+            <Dato titulo="Reembolsos o contracargos en el último año">{texto(RANGOS, sv.reembolsos)}</Dato>
+            <Dato titulo="Clientes que deben cuotas">{texto(RANGOS, sv.morosos)}</Dato>
+          </Bloque>
+
+          <Bloque titulo="Qué busca del contrato">
+            <Dato titulo="Lo que más le importa">
+              {(c.objetivos ?? []).length ? (
+                <ol className="list-decimal pl-5">
+                  {(c.objetivos ?? []).map((o) => (
+                    <li key={o}>{tituloObjetivo(o)}</li>
+                  ))}
+                </ol>
+              ) : null}
+            </Dato>
+            <Dato titulo="Extensión">{texto(EXTENSIONES, c.extension)}</Dato>
+            <Dato titulo="Cuándo firma el cliente">{texto(MOMENTOS_FIRMA, c.momento_firma)}</Dato>
+            <Largo titulo="Sí o sí, o que no diga">{c.imprescindible}</Largo>
+          </Bloque>
+
+          <Bloque titulo="Reunión con su equipo de servicio">
+            <Dato titulo="¿La quiere?">{re.quiere === 'si' ? 'Sí' : re.quiere === 'no' ? 'No hace falta' : ''}</Dato>
+            {re.quiere === 'si' && (
+              <>
+                <Dato titulo="Con quién">{re.con}</Dato>
+                <Dato titulo="WhatsApp o mail">{re.contacto}</Dato>
+              </>
+            )}
+          </Bloque>
+
           <Bloque titulo="Prioridades">
             <ol className="flex flex-col gap-1.5 text-[14.5px] list-decimal pl-5">
               {ficha.prioridades.map((a) => (
@@ -227,7 +273,7 @@ const Detalle: React.FC<{ org: Org; ficha: Ficha | undefined; volver: () => void
             )}
           </Bloque>
 
-          <Bloque titulo="Cómo vende">
+          <Bloque titulo="Links">
             {(r.enlaces ?? []).filter((x) => x.url.trim()).length === 0 ? (
               <p className="text-[14px] text-piedra">No cargó links.</p>
             ) : (
@@ -250,7 +296,7 @@ const Detalle: React.FC<{ org: Org; ficha: Ficha | undefined; volver: () => void
             )}
           </Bloque>
 
-          <Bloque titulo="Papeles">{archivos.length ? <ListaArchivos archivos={archivos} conTipo /> : <p className="text-[14px] text-piedra">No subió archivos.</p>}</Bloque>
+          <Bloque titulo="Documentos">{archivos.length ? <ListaArchivos archivos={archivos} conTipo /> : <p className="text-[14px] text-piedra">No subió archivos.</p>}</Bloque>
 
           <Bloque titulo="Contacto">
             <Dato titulo="Para urgencias">{r.contacto?.nombre}</Dato>
