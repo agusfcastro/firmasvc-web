@@ -3,7 +3,8 @@
 --   · La ficha suma Tu servicio, Tu contrato y Material y reunión. Todo va
 --     en fichas_ingreso.respuestas (servicio, contrato, reunion), sin
 --     columnas nuevas (components/portal/ingreso/tipos.ts).
---   · Enviar pide además qué vende y qué incluye.
+--   · Enviar pide además qué vende y qué incluye, y revisa el WhatsApp
+--     opcional de cada persona del equipo.
 --   · Los archivos suman el tipo «material» y aceptan presentaciones,
 --     planillas, audio y video, siempre hasta 20 MB cada uno.
 --   · agendas.en_ficha marca la agenda con la que el cliente reserva la
@@ -97,6 +98,11 @@ begin
     end if;
     if persona ->> 'rol' = 'otro' and length(trim(coalesce(persona ->> 'cargo', ''))) < 2 then
       raise exception 'Escribí qué hace % en el equipo.', persona ->> 'nombre';
+    end if;
+    -- WhatsApp opcional, con el formato de equipo_miembros.telefono (0082).
+    if trim(coalesce(persona ->> 'whatsapp', '')) <> ''
+       and trim(persona ->> 'whatsapp') !~ '^\+?[0-9 ()-]{6,24}$' then
+      raise exception 'El WhatsApp de % no es válido: escribí solo números, con el código de país.', persona ->> 'nombre';
     end if;
     mails := mails || mail;
   end loop;

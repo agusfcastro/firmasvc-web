@@ -91,7 +91,7 @@ exception when raise_exception then
 end $$;
 
 update public.fichas_ingreso set respuestas = respuestas || '{"equipo": [
-  {"nombre": "Ana", "email": "ana@a.test", "rol": "closer"},
+  {"nombre": "Ana", "email": "ana@a.test", "rol": "closer", "whatsapp": "+54 9 11 1234-5678"},
   {"nombre": "Juan", "email": "juan@a.test", "rol": "otro", "cargo": "Editor de video"}]}'::jsonb;
 
 -- Un archivo va en la carpeta de su empresa.
@@ -127,6 +127,20 @@ update public.fichas_ingreso set respuestas = respuestas || '{"servicio": {"que_
 -- El material del servicio se sube con su tipo (0085).
 insert into public.ficha_ingreso_archivos (organizacion_id, tipo, ruta, nombre)
 values ('aaaaaaaa-0000-0000-0000-000000000000', 'material', 'aaaaaaaa-0000-0000-0000-000000000000/temario.pptx', 'temario.pptx');
+
+-- El WhatsApp del equipo es opcional, pero si está tiene que ser un número.
+update public.fichas_ingreso set respuestas = respuestas || '{"equipo": [{"nombre": "Ana", "email": "ana@a.test", "rol": "closer", "whatsapp": "mi celu"}]}'::jsonb;
+do $$
+begin
+  perform public.ficha_ingreso_enviar('aaaaaaaa-0000-0000-0000-000000000000');
+  raise exception 'FALLÓ: se envió un WhatsApp que no es un número';
+exception when raise_exception then
+  if sqlerrm like 'FALLÓ%' then raise; end if;
+  if sqlerrm not like '%WhatsApp%' then raise exception 'FALLÓ: el WhatsApp no se revisó (%)', sqlerrm; end if;
+end $$;
+update public.fichas_ingreso set respuestas = respuestas || '{"equipo": [
+  {"nombre": "Ana", "email": "ana@a.test", "rol": "closer", "whatsapp": "+54 9 11 1234-5678"},
+  {"nombre": "Juan", "email": "juan@a.test", "rol": "otro", "cargo": "Editor de video"}]}'::jsonb;
 
 -- Ahora sí se envía.
 select public.ficha_ingreso_enviar('aaaaaaaa-0000-0000-0000-000000000000');

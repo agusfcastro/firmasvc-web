@@ -260,6 +260,7 @@ const Detalle: React.FC<{ org: Org; ficha: Ficha | undefined; volver: () => void
                     <li key={p.email} className="py-2.5 text-[14px] flex flex-wrap justify-between gap-x-4 gap-y-1">
                       <span>
                         <span className="font-medium">{p.nombre}</span> · {p.email}
+                        {p.whatsapp ? ` · WhatsApp ${p.whatsapp}` : ''}
                         <span className="block text-piedra text-[13px]">
                           {p.rol === 'otro' ? p.cargo : texto(ROLES_EQUIPO, p.rol)}
                           {p.contratacion ? ` · ${texto(CONTRATACION, p.contratacion)}` : ''}

@@ -561,8 +561,8 @@ const SeccionEquipo: React.FC<{ equipo: PersonaEquipo[]; setEquipo: (v: PersonaE
   const cambiar = (i: number, x: Partial<PersonaEquipo>) => setEquipo(equipo.map((p, j) => (j === i ? { ...p, ...x } : p)));
   return (
     <>
-      <p className="text-[14.5px] leading-relaxed">Sumá a la gente de tu equipo con su mail. Cuando envíes la ficha, a cada uno le llega la invitación para entrar al portal.</p>
-      {equipo.length === 0 && <p className="text-[14px] text-piedra">Todavía no sumaste a nadie. Si trabajás solo, seguí al próximo paso.</p>}
+      <p className="text-[14.5px] leading-relaxed">Este paso es opcional. Si ya querés, sumá a la gente de tu equipo con su rol, su mail y su WhatsApp. Cuando envíes la ficha, a cada uno le llega la invitación para entrar al portal.</p>
+      {equipo.length === 0 && <p className="text-[14px] text-piedra">Todavía no sumaste a nadie. Si trabajás solo o preferís hacerlo después, seguí al próximo paso.</p>}
       <ul className="flex flex-col gap-3">
         {equipo.map((p, i) => (
           <li key={i} className="rounded-[14px] border border-borde-suave p-4 flex flex-col gap-3">
@@ -584,14 +584,15 @@ const SeccionEquipo: React.FC<{ equipo: PersonaEquipo[]; setEquipo: (v: PersonaE
                 </Selector>
               </Campo>
             </div>
+            {p.rol === 'otro' && (
+              <Campo etiqueta="¿Qué hace?">
+                <input className={claseInput} placeholder="Editor de video, operaciones…" value={p.cargo ?? ''} onChange={(x) => cambiar(i, { cargo: x.target.value })} maxLength={60} />
+              </Campo>
+            )}
             <div className="grid grid-cols-1 tab:grid-cols-[1fr_1fr_auto] gap-3 items-end">
-              {p.rol === 'otro' ? (
-                <Campo etiqueta="¿Qué hace?">
-                  <input className={claseInput} placeholder="Editor de video, operaciones…" value={p.cargo ?? ''} onChange={(x) => cambiar(i, { cargo: x.target.value })} maxLength={60} />
-                </Campo>
-              ) : (
-                <span className="hidden tab:block" />
-              )}
+              <Campo etiqueta="WhatsApp (opcional)">
+                <input className={claseInput} type="tel" inputMode="tel" autoComplete="off" placeholder="+54 9 11 1234 5678" value={p.whatsapp ?? ''} onChange={(x) => cambiar(i, { whatsapp: x.target.value })} maxLength={24} />
+              </Campo>
               <Campo etiqueta="¿Cómo está contratado? (opcional)">
                 <Selector value={p.contratacion ?? ''} onChange={(x) => cambiar(i, { contratacion: x.target.value })} aria-label="Cómo está contratado" className="w-full">
                   {CONTRATACION.map((c) => (

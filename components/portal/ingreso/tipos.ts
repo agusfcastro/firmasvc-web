@@ -20,6 +20,8 @@ export interface PersonaEquipo {
   rol: RolEquipo | '';
   cargo?: string;
   contratacion?: string;
+  /** WhatsApp, opcional. Al invitarla queda en equipo_miembros.telefono. */
+  whatsapp?: string;
 }
 
 export interface Respuestas {
@@ -162,6 +164,9 @@ export const MONEDAS_FICHA = ['USD', 'ARS', 'PEN', 'EUR', 'Cripto'];
 
 export const TIPOS_SOCIEDAD = ['LLC', 'Corporation (Inc.)', 'SAS', 'SRL', 'SA', 'SAC', 'Otra'];
 
+/** El mismo formato que acepta equipo_miembros.telefono (0082). */
+export const WHATSAPP_VALIDO = /^\+?[0-9 ()-]{6,24}$/;
+
 export const ROLES_EQUIPO: { valor: RolEquipo; texto: string }[] = [
   { valor: 'csm', texto: 'Account Manager' },
   { valor: 'closer', texto: 'Closer' },
@@ -258,6 +263,11 @@ export function faltantes(f: Pick<Ficha, 'respuestas' | 'tiene_sociedad' | 'prio
     const mail = p.email.trim().toLowerCase();
     if (p.nombre.trim().length < 2 || !EMAIL_VALIDO.test(mail) || !p.rol || (p.rol === 'otro' && (p.cargo ?? '').trim().length < 2) || mails.has(mail)) {
       lista.push({ seccion: 'equipo', texto: 'Completá nombre, mail y rol de cada persona del equipo, sin repetir mails.' });
+      break;
+    }
+    const wsp = (p.whatsapp ?? '').trim();
+    if (wsp && !WHATSAPP_VALIDO.test(wsp)) {
+      lista.push({ seccion: 'equipo', texto: 'Revisá el WhatsApp de cada persona: solo números, con el código de país.' });
       break;
     }
     mails.add(mail);
