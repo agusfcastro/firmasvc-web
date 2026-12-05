@@ -437,6 +437,18 @@ const fichaNorte: Fila = {
   respuestas: {
     empresa: { nombre_comercial: 'Estudio Norte', rubro: 'Marketing para médicos', tipo_negocio: 'consultoria', monedas: ['USD'] },
     sociedad: { tipo: 'LLC', razon_social: 'Estudio Norte LLC', numero_fiscal: '88-1234567', pais: 'US' },
+    servicio: {
+      que_vende: 'Programa Escala: mentoría de 12 semanas para médicos que quieren llenar la agenda con pacientes particulares. También vendemos Escala VIP, con dos llamadas 1 a 1 por mes, a USD 6.000.',
+      incluye: 'Son 12 semanas. Una llamada grupal por semana los martes, acceso a la plataforma con los módulos grabados, la comunidad en Skool y soporte por WhatsApp de lunes a viernes de 9 a 18.\nAdemás, dos llamadas 1 a 1 con un coach: una al arrancar y otra en la semana 6 para revisar los números.',
+      promesas: 'En la VSL decimos que en 90 días tenés 20 pacientes nuevos por mes o seguimos trabajando con vos sin costo.',
+      precios: 'Escala: USD 3.000 en un pago o 3 cuotas de USD 1.100.\nEscala VIP: USD 6.000 en un pago.',
+      pasarelas: ['Stripe', 'Transferencia', 'dLocal Go'],
+      aceptacion: 'Marca una casilla en el checkout de Stripe que linkea a los términos.',
+      reembolsos: '1_3',
+      morosos: '4_10',
+    },
+    contrato: { objetivos: ['reembolsos', 'cobros'], extension: 'corto', momento_firma: 'al_pagar' },
+    reunion: { quiere: 'si', con: 'Sofía Herrera · Account Manager', contacto: '+1 305 555 0102' },
     preocupacion: 'Un closer se fue la semana pasada y se llevó dos clientes. No tenía contrato firmado.',
     equipo: [
       { nombre: 'Sofía Herrera', email: 'sofia@estudionorte.test', rol: 'csm', contratacion: 'monotributo' },
@@ -454,6 +466,8 @@ const fichaNorte: Fila = {
 };
 const fichasIngreso: Fila[] = [
   fichaNorte,
+  // La ficha de Empresa Demo, a medio completar, para ver el formulario con respuestas (?pantalla=ingreso&paso=2).
+  { ...fichaNorte, organizacion_id: ORG, estado: 'borrador', enviada_en: null, equipo_invitado: [], respuestas: { ...(fichaNorte.respuestas as object), empresa: { nombre_comercial: 'Empresa Demo', rubro: 'Marketing para médicos', tipo_negocio: 'infoproducto', monedas: ['USD'] } } },
   {
     ...fichaNorte,
     organizacion_id: 'org-delta',
@@ -469,9 +483,15 @@ const fichasIngreso: Fila[] = [
 
 export const DATOS: Record<string, Fila[]> = {
   fichas_ingreso: fichasIngreso,
+  agendas: [
+    { id: 'ag-1', organizacion_id: null, titulo: 'Reunión con FIRMA', descripcion: 'Consultas legales por videollamada.', duracion_min: 30, url: 'https://calendar.notion.so/meet/demo', orden: 1, activa: true, en_ficha: false },
+    { id: 'ag-2', organizacion_id: null, titulo: 'Relevamiento con tu equipo de servicio', descripcion: null, duracion_min: 30, url: 'https://calendar.notion.so/meet/demo-servicio', orden: 2, activa: true, en_ficha: true },
+  ],
   ficha_ingreso_archivos: [
     { id: 'fa-1', organizacion_id: 'org-norte', tipo: 'sociedad', ruta: 'org-norte/articles.pdf', nombre: 'Articles of Organization.pdf', bytes: 412_000, creado_en: iso(hoy - 6 * 3600_000) },
     { id: 'fa-2', organizacion_id: 'org-norte', tipo: 'contrato_clientes', ruta: 'org-norte/contrato.docx', nombre: 'Contrato mentoría 2026.docx', bytes: 58_000, creado_en: iso(hoy - 6 * 3600_000) },
+    { id: 'fa-3', organizacion_id: ORG, tipo: 'material', ruta: `${ORG}/temario.pdf`, nombre: 'Temario Escala 2026.pdf', bytes: 1_240_000, creado_en: iso(hoy - 3600_000) },
+    { id: 'fa-4', organizacion_id: ORG, tipo: 'material', ruta: `${ORG}/guion.docx`, nombre: 'Guion llamada de venta.docx', bytes: 84_000, creado_en: iso(hoy - 3600_000) },
   ],
   interaccion_chat_metricas: chats,
   chat_analisis_codigos: [...catalogoChat.values()],

@@ -21,6 +21,7 @@ import { ContratoFirma } from './contratoFirma';
 import { DatosCliente, filaIdentidad, type Identidad } from './DatosCliente';
 import { claseBotonHero } from '../../Button';
 import { Selector, Fecha } from '../campos';
+import { AreaTexto } from '../AreaTexto';
 import { confirmar } from '../confirmar';
 
 const ROTULOS: Record<string, string> = {
@@ -573,10 +574,10 @@ export const Ficha: React.FC<{ id: string; esAdmin: boolean; puedeGestionar: boo
                   </div>
                 )}
                 <Campo etiqueta="Notas" ayuda="Cualquier información que pueda ser relevante.">
-                  <textarea rows={4} className={`${claseInput} h-auto py-3`} value={borrador.notas ?? ''} onChange={(e) => set('notas', e.target.value)} />
+                  <AreaTexto rows={4} className={`${claseInput} h-auto min-h-[96px] py-3`} value={borrador.notas ?? ''} onChange={(e) => set('notas', e.target.value)} />
                 </Campo>
                 <Campo etiqueta="Condiciones acordadas" ayuda="Descuentos, pagos especiales o lo que se haya pactado fuera del plan. Se usa al armar el contrato. Si las cambiás, volvé a armarlo.">
-                  <textarea rows={3} className={`${claseInput} h-auto py-3`} value={borrador.condiciones ?? ''} onChange={(e) => set('condiciones', e.target.value)} />
+                  <AreaTexto rows={3} className={`${claseInput} h-auto min-h-[96px] py-3`} value={borrador.condiciones ?? ''} onChange={(e) => set('condiciones', e.target.value)} />
                 </Campo>
 
                 {esAdmin && (

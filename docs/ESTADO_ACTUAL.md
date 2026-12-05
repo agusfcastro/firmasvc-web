@@ -132,7 +132,7 @@ Buckets de Storage `asuntos`, `documentos`, `equipo` (evidencias de las victoria
 
 Secretos en Supabase Vault `crm_datos` y `crm_indices` (cifrado del CRM), `interacciones_contenido`, y `cola_url` y `cola_secreto` (barrido de la cola).
 
-**Estado en producción.** Al 25 de noviembre de 2026 están aplicadas la 0073 (un nombre de cliente por empresa) y la 0074 (registro de corridas de la IA). La 0075 (Calidad de la IA) se aplica al publicar esa pantalla. En producción quedan dos nombres de cliente repetidos de antes de la 0073, que se pueden editar pero no se duplican más. El 4 de diciembre de 2026 se aplicó la 0084 (ficha de ingreso), sola y por `supabase db query`: el registro de la CLI llega hasta la 0052 porque las siguientes se corrieron en el SQL Editor, así que `supabase db push` volvería a correrlas y no hay que usarlo hasta reparar ese registro.
+**Estado en producción.** Al 25 de noviembre de 2026 están aplicadas la 0073 (un nombre de cliente por empresa) y la 0074 (registro de corridas de la IA). La 0075 (Calidad de la IA) se aplica al publicar esa pantalla. En producción quedan dos nombres de cliente repetidos de antes de la 0073, que se pueden editar pero no se duplican más. El 4 de diciembre de 2026 se aplicó la 0084 (ficha de ingreso), sola y por `supabase db query`: el registro de la CLI llega hasta la 0052 porque las siguientes se corrieron en el SQL Editor, así que `supabase db push` volvería a correrlas y no hay que usarlo hasta reparar ese registro. El 4 de diciembre de 2026 se aplicó también la 0085 (ficha para el contrato de servicio, con el WhatsApp opcional del equipo) desde el SQL Editor.
 
 ## Roles
 

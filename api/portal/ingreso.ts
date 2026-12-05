@@ -28,6 +28,7 @@ interface PersonaEquipo {
   email: string;
   rol: RolEquipo;
   cargo?: string;
+  whatsapp?: string;
 }
 
 interface Invitacion {
@@ -71,7 +72,9 @@ function equipoDe(respuestas: unknown): PersonaEquipo[] {
     const nombre = String(x.nombre || '').trim().slice(0, 120);
     if (!email || !nombre || !(rol in ROL_PORTAL)) return [];
     const cargo = typeof x.cargo === 'string' && x.cargo.trim().length >= 2 ? x.cargo.trim().slice(0, 60) : undefined;
-    return [{ nombre, email, rol, cargo }];
+    const wsp = typeof x.whatsapp === 'string' ? x.whatsapp.trim() : '';
+    const whatsapp = /^\+?[0-9 ()-]{6,24}$/.test(wsp) ? wsp : undefined;
+    return [{ nombre, email, rol, cargo, whatsapp }];
   });
 }
 
@@ -109,8 +112,12 @@ async function invitar(sb: SupabaseClient, p: PersonaEquipo, org: { id: string; 
     await sb.auth.admin.deleteUser(usuario);
     return { email: p.email, estado: 'error', detalle: errPerfil.message };
   }
-  if (p.rol === 'otro') {
-    await sb.from('equipo_miembros').update({ rol_comercial: 'otro', cargo: p.cargo ?? null }).eq('organizacion_id', org.id).eq('usuario_id', usuario);
+  // Rol escrito a mano y WhatsApp van en su lugar del equipo.
+  const extra: Record<string, string | null> = {};
+  if (p.rol === 'otro') Object.assign(extra, { rol_comercial: 'otro', cargo: p.cargo ?? null });
+  if (p.whatsapp) extra.telefono = p.whatsapp;
+  if (Object.keys(extra).length > 0) {
+    await sb.from('equipo_miembros').update(extra).eq('organizacion_id', org.id).eq('usuario_id', usuario);
   }
 
   const enlace = enlaceDeAcceso(urlClave(), r.data.properties.hashed_token, 'invite');

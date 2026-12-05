@@ -1,15 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Download, FileText, Plus, RotateCcw, Send, Trash2, Upload } from 'lucide-react';
-import { Button } from '../../Button';
+import { ArrowLeft, ArrowRight, CalendarDays, Check, Download, FileText, Plus, RotateCcw, Send, Trash2, Upload, X } from 'lucide-react';
+import { Button, claseBotonHero } from '../../Button';
 import { supabase } from '../supabase';
 import { navegar } from '../navegacion';
 import { Aviso, Bloque, Campo, Encabezado, Marco, claseAreaTexto, claseInput } from '../ui';
 import { Selector } from '../campos';
+import { AreaTexto } from '../AreaTexto';
 import { ComboBox, Header, Input, ListBox } from '@heroui/react';
-import type { Organizacion, Perfil } from '../tipos';
+import type { Agenda, Organizacion, Perfil } from '../tipos';
 import {
   ACEPTA_ARCHIVOS,
+  ACEPTA_MATERIAL,
   AREAS,
+  EXTENSIONES,
+  MOMENTOS_FIRMA,
+  OBJETIVOS,
+  RANGOS,
+  tituloObjetivo,
+  type Objetivo,
   CONTRATACION,
   MONEDAS_FICHA,
   PAISES_PRIMEROS,
@@ -18,7 +26,6 @@ import {
   nombrePais,
   ROLES_EQUIPO,
   SECCIONES,
-  TIPOS_ARCHIVO,
   TIPOS_SOCIEDAD,
   areasParaOrdenar,
   faltantes,
@@ -89,7 +96,7 @@ export const FichaIngreso: React.FC<{ perfil: Perfil; organizacion: Organizacion
         titulo={titulo}
         bajada={
           !ficha || ficha.estado === 'borrador'
-            ? 'Con esto armamos tu plan de los primeros 30 días. Te lleva unos 10 minutos, se guarda solo y podés seguir después.'
+            ? 'Con esto armamos el contrato con tus clientes y tu plan de los primeros 30 días. Se guarda solo y podés seguir después.'
             : ficha.estado === 'aprobada'
               ? 'Tu plan, en el orden de prioridades que elegiste.'
               : 'Lo que nos contaste sobre tu negocio.'
@@ -129,7 +136,11 @@ const Formulario: React.FC<{
   const [r, setR] = useState<Respuestas>(inicial.respuestas ?? {});
   const [tiene, setTiene] = useState<TieneSociedad | null>(inicial.tiene_sociedad);
   const [prioridades, setPrioridades] = useState<Area[]>(inicial.prioridades ?? []);
-  const [paso, setPaso] = useState(0);
+  // ?paso=2 abre directo ese paso (lo usan la maqueta y los enlaces a lo que falta).
+  const [paso, setPaso] = useState(() => {
+    const n = typeof window === 'undefined' ? NaN : Number(new URLSearchParams(window.location.search).get('paso'));
+    return Number.isInteger(n) && n >= 1 && n <= SECCIONES.length ? n - 1 : 0;
+  });
   const [guardado, setGuardado] = useState<EstadoGuardado>('listo');
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -202,10 +213,22 @@ const Formulario: React.FC<{
       <Bloque titulo={seccion.titulo}>
         <div className="flex flex-col gap-5 py-1">
           {seccion.clave === 'empresa' && <SeccionEmpresa r={r} cambiar={cambiar} tiene={tiene} elegirSociedad={elegirSociedad} orgId={orgId} archivos={archivos} setArchivos={setArchivos} />}
+          {seccion.clave === 'servicio' && <SeccionServicio servicio={r.servicio ?? {}} setServicio={(v) => cambiar('servicio', v)} />}
+          {seccion.clave === 'contrato' && <SeccionContrato contrato={r.contrato ?? {}} setContrato={(v) => cambiar('contrato', v)} />}
+          {seccion.clave === 'material' && (
+            <SeccionMaterial
+              orgId={orgId}
+              enlaces={r.enlaces ?? []}
+              setEnlaces={(v) => cambiar('enlaces', v)}
+              archivos={archivos}
+              setArchivos={setArchivos}
+              reunion={r.reunion ?? {}}
+              setReunion={(v) => cambiar('reunion', v)}
+              equipo={r.equipo ?? []}
+            />
+          )}
           {seccion.clave === 'prioridades' && <SeccionPrioridades tiene={tiene} prioridades={prioridades} setPrioridades={setPrioridades} preocupacion={r.preocupacion ?? ''} setPreocupacion={(v) => cambiar('preocupacion', v)} irAEmpresa={() => irA(0)} />}
           {seccion.clave === 'equipo' && <SeccionEquipo equipo={r.equipo ?? []} setEquipo={(v) => cambiar('equipo', v)} />}
-          {seccion.clave === 'ventas' && <SeccionVentas enlaces={r.enlaces ?? []} setEnlaces={(v) => cambiar('enlaces', v)} />}
-          {seccion.clave === 'papeles' && <SeccionPapeles orgId={orgId} archivos={archivos} setArchivos={setArchivos} />}
           {seccion.clave === 'contacto' && <SeccionContacto contacto={r.contacto ?? {}} setContacto={(v) => cambiar('contacto', v)} />}
         </div>
       </Bloque>
@@ -264,7 +287,7 @@ const Avance: React.FC<{ paso: number; hechas: Set<ClaveSeccion>; irA: (i: numbe
         {guardado === 'guardando' ? 'Guardando…' : guardado === 'guardado' ? 'Guardado' : guardado === 'error' ? 'Sin guardar' : ''}
       </span>
     </div>
-    <ol className="grid grid-cols-6 gap-1.5" aria-label="Secciones de la ficha">
+    <ol className="grid grid-cols-7 gap-1.5" aria-label="Secciones de la ficha">
       {SECCIONES.map((s, i) => {
         const hecha = hechas.has(s.clave);
         return (
@@ -525,7 +548,7 @@ const SeccionPrioridades: React.FC<{
         </div>
       )}
       <Campo etiqueta="¿Hay algo que te preocupe ya mismo? (opcional)" ayuda="Un reclamo, un contracargo, alguien del equipo que se fue mal, una carta documento.">
-        <textarea className={claseAreaTexto} value={preocupacion} onChange={(x) => setPreocupacion(x.target.value)} maxLength={2000} />
+        <AreaTexto className={claseAreaTexto} value={preocupacion} onChange={(x) => setPreocupacion(x.target.value)} />
       </Campo>
     </>
   );
@@ -538,8 +561,8 @@ const SeccionEquipo: React.FC<{ equipo: PersonaEquipo[]; setEquipo: (v: PersonaE
   const cambiar = (i: number, x: Partial<PersonaEquipo>) => setEquipo(equipo.map((p, j) => (j === i ? { ...p, ...x } : p)));
   return (
     <>
-      <p className="text-[14.5px] leading-relaxed">Sumá a la gente de tu equipo con su mail. Cuando envíes la ficha, a cada uno le llega la invitación para entrar al portal.</p>
-      {equipo.length === 0 && <p className="text-[14px] text-piedra">Todavía no sumaste a nadie. Si trabajás solo, seguí al próximo paso.</p>}
+      <p className="text-[14.5px] leading-relaxed">Este paso es opcional. Si ya querés, sumá a la gente de tu equipo con su rol, su mail y su WhatsApp. Cuando envíes la ficha, a cada uno le llega la invitación para entrar al portal.</p>
+      {equipo.length === 0 && <p className="text-[14px] text-piedra">Todavía no sumaste a nadie. Si trabajás solo o preferís hacerlo después, seguí al próximo paso.</p>}
       <ul className="flex flex-col gap-3">
         {equipo.map((p, i) => (
           <li key={i} className="rounded-[14px] border border-borde-suave p-4 flex flex-col gap-3">
@@ -561,14 +584,15 @@ const SeccionEquipo: React.FC<{ equipo: PersonaEquipo[]; setEquipo: (v: PersonaE
                 </Selector>
               </Campo>
             </div>
+            {p.rol === 'otro' && (
+              <Campo etiqueta="¿Qué hace?">
+                <input className={claseInput} placeholder="Editor de video, operaciones…" value={p.cargo ?? ''} onChange={(x) => cambiar(i, { cargo: x.target.value })} maxLength={60} />
+              </Campo>
+            )}
             <div className="grid grid-cols-1 tab:grid-cols-[1fr_1fr_auto] gap-3 items-end">
-              {p.rol === 'otro' ? (
-                <Campo etiqueta="¿Qué hace?">
-                  <input className={claseInput} placeholder="Editor de video, operaciones…" value={p.cargo ?? ''} onChange={(x) => cambiar(i, { cargo: x.target.value })} maxLength={60} />
-                </Campo>
-              ) : (
-                <span className="hidden tab:block" />
-              )}
+              <Campo etiqueta="WhatsApp (opcional)">
+                <input className={claseInput} type="tel" inputMode="tel" autoComplete="off" placeholder="+54 9 11 1234 5678" value={p.whatsapp ?? ''} onChange={(x) => cambiar(i, { whatsapp: x.target.value })} maxLength={24} />
+              </Campo>
               <Campo etiqueta="¿Cómo está contratado? (opcional)">
                 <Selector value={p.contratacion ?? ''} onChange={(x) => cambiar(i, { contratacion: x.target.value })} aria-label="Cómo está contratado" className="w-full">
                   {CONTRATACION.map((c) => (
@@ -595,60 +619,350 @@ const SeccionEquipo: React.FC<{ equipo: PersonaEquipo[]; setEquipo: (v: PersonaE
 };
 
 /* ------------------------------------------------------------------ */
-/* 4. Cómo vendés                                                      */
+/* 2. Tu servicio                                                      */
 /* ------------------------------------------------------------------ */
-const SeccionVentas: React.FC<{ enlaces: { url: string; nota?: string }[]; setEnlaces: (v: { url: string; nota?: string }[]) => void }> = ({ enlaces, setEnlaces }) => {
-  const lista = enlaces.length ? enlaces : [{ url: '' }];
-  const cambiar = (i: number, x: Partial<{ url: string; nota: string }>) => setEnlaces(lista.map((e, j) => (j === i ? { ...e, ...x } : e)));
-  // Sin https:// se lo sumamos al salir del campo.
-  const completar = (i: number) => {
-    const u = lista[i].url.trim();
-    if (u && !/^https?:\/\//i.test(u)) cambiar(i, { url: `https://${u}` });
-  };
+type Servicio = NonNullable<Respuestas['servicio']>;
+
+const Pregunta: React.FC<{ etiqueta: string; ayuda?: string; children: React.ReactNode }> = ({ etiqueta, ayuda, children }) => (
+  <label className="flex flex-col gap-1.5">
+    <span className="label">{etiqueta}</span>
+    {ayuda && <span className="text-[13px] text-piedra leading-snug -mt-0.5">{ayuda}</span>}
+    {children}
+  </label>
+);
+
+const SeccionServicio: React.FC<{ servicio: Servicio; setServicio: (v: Servicio) => void }> = ({ servicio: sv, setServicio }) => {
+  const set = (x: Partial<Servicio>) => setServicio({ ...sv, ...x });
+  const texto = (clave: keyof Servicio, etiqueta: string, ayuda: string | undefined, ejemplo: string, filas = 3) => (
+    <Pregunta etiqueta={etiqueta} ayuda={ayuda}>
+      <AreaTexto className={claseAreaTexto} rows={filas} placeholder={ejemplo} value={(sv[clave] as string | undefined) ?? ''} onChange={(x) => set({ [clave]: x.target.value })} />
+    </Pregunta>
+  );
   return (
     <>
-      <p className="text-[14.5px] leading-relaxed">Pegá los links de tu landing, tu web, la página de pago, tus términos y tus redes. Así vemos lo que ve tu cliente antes de comprar.</p>
-      <ul className="flex flex-col gap-3">
-        {lista.map((e, i) => (
-          <li key={i} className="grid grid-cols-1 tab:grid-cols-[1.4fr_1fr_auto] gap-3 items-end">
-            <Campo etiqueta={i === 0 ? 'Link' : `Link ${i + 1}`}>
-              <input className={claseInput} type="url" inputMode="url" placeholder="https://" value={e.url} onChange={(x) => cambiar(i, { url: x.target.value })} onBlur={() => completar(i)} />
-            </Campo>
-            <Campo etiqueta="¿Qué es? (opcional)">
-              <input className={claseInput} placeholder="Landing, checkout, Instagram…" value={e.nota ?? ''} onChange={(x) => cambiar(i, { nota: x.target.value })} />
-            </Campo>
-            <Button variant="ghost" size="sm" onClick={() => setEnlaces(lista.filter((_, j) => j !== i))} aria-label="Quitar este link" className={lista.length === 1 && !e.url ? 'invisible' : ''}>
-              <Trash2 size={15} aria-hidden="true" />
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <div>
-        <Button variant="ghost" onClick={() => setEnlaces([...lista, { url: '' }])} disabled={lista.length >= 20}>
-          <Plus size={16} aria-hidden="true" /> Sumar otro link
-        </Button>
+      <p className="text-[14.5px] leading-relaxed">
+        Con esto armamos el contrato con tus clientes. Escribí como le explicarías tu servicio a alguien que recién compra, con todo el detalle que quieras. Si preferís, tocá el micrófono y contalo hablando.
+      </p>
+      {texto('que_vende', '¿Qué vendés y a quién?', 'El nombre del programa y para quién es. Si tenés varios servicios o tickets, explicá cada uno.', 'Por ejemplo: Programa Escala, mentoría de 12 semanas para dueños de agencias. También vendemos Escala VIP, con llamadas 1 a 1.')}
+      {texto('incluye', '¿Qué incluye exactamente?', 'Duración, llamadas, accesos, comunidad, soporte y sus horarios, entregables. Lo que no esté escrito, después se discute.', 'Por ejemplo: 12 semanas, una llamada grupal por semana, acceso a la plataforma y soporte por WhatsApp de lunes a viernes de 9 a 18.', 4)}
+      {texto('promesas', '¿Qué le prometés al cliente?', 'Resultados, plazos o garantías que se dicen en la VSL o en la llamada de venta, aunque sea de palabra.', 'Por ejemplo: «Si hacés todo y no conseguís tu primer cliente en 60 días, te acompañamos 30 días más sin costo».')}
+      {texto('no_incluye', '¿Qué no incluye o qué depende del cliente?', undefined, 'Por ejemplo: la inversión en anuncios corre por su cuenta; si no entrega las tareas, el plazo no corre.', 2)}
+      <div className="grid grid-cols-1 tab:grid-cols-2 gap-4">
+        {texto('precios', 'Precio y formas de pago', 'Por ticket: pago completo, cuotas, depósito.', 'Por ejemplo: USD 3.000 en un pago o 3 cuotas de USD 1.100.')}
+        <div className="flex flex-col gap-1.5">
+          <span className="label" id="pasarelas">
+            ¿Con qué cobrás?
+          </span>
+          <span className="text-[13px] text-piedra leading-snug -mt-0.5">Escribí cada plataforma y tocá Enter.</span>
+          <Etiquetas valores={sv.pasarelas ?? []} alCambiar={(v) => set({ pasarelas: v })} etiqueta="pasarelas" ejemplo="Stripe, Hotmart, transferencia…" />
+        </div>
+      </div>
+      {texto('aceptacion', '¿Cómo acepta hoy el cliente las condiciones?', undefined, 'Por ejemplo: marca una casilla en el checkout de Stripe, o le mandamos un PDF por WhatsApp.', 2)}
+      {texto('ultimo_problema', '¿Cuál fue el último problema con un cliente?', 'Un reembolso, un contracargo, alguien que dejó de pagar o se quejó en redes. Qué pasó y cómo terminó.', '')}
+      <div className="grid grid-cols-1 tab:grid-cols-2 gap-4">
+        <div className="flex flex-col gap-2">
+          <span className="label">En el último año, ¿cuántos reembolsos o contracargos tuviste?</span>
+          <Eleccion etiqueta="Reembolsos o contracargos del último año" valor={sv.reembolsos} opciones={RANGOS} alCambiar={(v) => set({ reembolsos: v })} />
+        </div>
+        <div className="flex flex-col gap-2">
+          <span className="label">Y hoy, ¿cuántos clientes te deben cuotas?</span>
+          <Eleccion etiqueta="Clientes que deben cuotas" valor={sv.morosos} opciones={RANGOS} alCambiar={(v) => set({ morosos: v })} />
+        </div>
       </div>
     </>
   );
 };
 
+/** Se escribe y cada valor queda como etiqueta. Enter o coma la suman; borrar con el campo vacío quita la última. */
+const Etiquetas: React.FC<{ valores: string[]; alCambiar: (v: string[]) => void; etiqueta: string; ejemplo?: string }> = ({ valores, alCambiar, etiqueta, ejemplo }) => {
+  const [texto, setTexto] = useState('');
+  const sumar = () => {
+    const t = texto.trim().replace(/,$/, '').trim();
+    if (t && !valores.some((v) => v.toLowerCase() === t.toLowerCase())) alCambiar([...valores, t]);
+    setTexto('');
+  };
+  return (
+    <div className="input input--primary w-full min-h-[110px] h-auto flex flex-wrap content-start items-start gap-1.5 py-2 cursor-text" onClick={(e) => (e.currentTarget.querySelector('input') as HTMLInputElement | null)?.focus()}>
+      {valores.map((v) => (
+        <span key={v} className="inline-flex items-center gap-1 h-7 pl-2.5 pr-1.5 rounded-full bg-tinta text-marfil text-[13px]">
+          {v}
+          <button type="button" className="p-0.5 rounded-full hover:bg-white/20" aria-label={`Quitar ${v}`} onClick={() => alCambiar(valores.filter((x) => x !== v))}>
+            <X size={12} aria-hidden="true" />
+          </button>
+        </span>
+      ))}
+      <input
+        aria-labelledby={etiqueta}
+        className="flex-1 min-w-[140px] h-7 bg-transparent outline-none text-[14px]"
+        placeholder={valores.length ? '' : ejemplo}
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.key === 'Enter' || e.key === ',') && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            sumar();
+          } else if (e.key === 'Backspace' && !texto && valores.length) alCambiar(valores.slice(0, -1));
+        }}
+        onBlur={sumar}
+      />
+    </div>
+  );
+};
+
 /* ------------------------------------------------------------------ */
-/* 5. Lo que ya tenés                                                  */
+/* 3. Tu contrato                                                      */
 /* ------------------------------------------------------------------ */
-const SeccionPapeles: React.FC<{ orgId: string; archivos: ArchivoFicha[]; setArchivos: React.Dispatch<React.SetStateAction<ArchivoFicha[]>> }> = ({ orgId, archivos, setArchivos }) => (
-  <>
-    <p className="text-[14.5px] leading-relaxed">Subí lo que ya usás, aunque sea un borrador o esté desactualizado. Nada es obligatorio: con lo que haya, arrancamos. Sirven PDF, Word o fotos, de hasta 20 MB cada uno.</p>
-    {TIPOS_ARCHIVO.filter((t) => t.valor !== 'sociedad').map((t) => (
-      <Subida key={t.valor} orgId={orgId} tipo={t.valor} titulo={t.texto} archivos={archivos} setArchivos={setArchivos} />
-    ))}
-  </>
-);
+type Contrato = NonNullable<Respuestas['contrato']>;
+
+const SeccionContrato: React.FC<{ contrato: Contrato; setContrato: (v: Contrato) => void }> = ({ contrato: c, setContrato }) => {
+  const set = (x: Partial<Contrato>) => setContrato({ ...c, ...x });
+  const objetivos = c.objetivos ?? [];
+  const tocar = (o: Objetivo) => set({ objetivos: objetivos.includes(o) ? objetivos.filter((x) => x !== o) : [...objetivos, o] });
+  return (
+    <>
+      <p className="text-[14.5px] leading-relaxed">No hay un contrato bueno para todos. Contanos qué te importa más y lo armamos para eso.</p>
+      <div className="flex flex-col gap-2">
+        <span className="label">Ordená lo que más te importa</span>
+        <span className="text-[13px] text-piedra leading-snug -mt-1">Tocá en orden, del más importante al menos importante. Si te equivocás, tocalo de nuevo y se suelta.</span>
+        <ul className="flex flex-col gap-2">
+          {OBJETIVOS.map((o) => {
+            const n = objetivos.indexOf(o.clave);
+            const elegido = n >= 0;
+            return (
+              <li key={o.clave}>
+                <button
+                  type="button"
+                  onClick={() => tocar(o.clave)}
+                  aria-pressed={elegido}
+                  aria-label={elegido ? `${o.titulo}, lugar ${n + 1}. Tocá para soltarlo.` : `${o.titulo}. Tocá para ponerlo en el lugar ${objetivos.length + 1}.`}
+                  className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-[14px] border text-left transition-colors ${elegido ? 'border-tinta bg-papel' : 'border-borde-suave bg-papel hover:border-tinta'}`}
+                >
+                  <span className={`w-9 h-9 rounded-full grid place-items-center shrink-0 font-heading font-extrabold text-[16px] ${elegido ? 'bg-tinta text-marfil' : 'border border-dashed border-borde-suave text-piedra'}`}>{elegido ? n + 1 : ''}</span>
+                  <span className="flex flex-col min-w-0">
+                    <span className="font-medium text-[15px]">{o.titulo}</span>
+                    <span className="text-[13px] text-piedra leading-snug">{o.texto}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {objetivos.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[13.5px] text-piedra">{objetivos.length === OBJETIVOS.length ? `Orden: ${objetivos.map(tituloObjetivo).join(', ')}.` : `Te faltan ${OBJETIVOS.length - objetivos.length}.`}</p>
+            <Button variant="ghost" size="sm" onClick={() => set({ objetivos: [] })}>
+              <RotateCcw size={14} aria-hidden="true" /> Empezar de nuevo
+            </Button>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="label">¿Cómo te lo imaginás?</span>
+        <Eleccion etiqueta="Extensión del contrato" valor={c.extension} opciones={EXTENSIONES} alCambiar={(v) => set({ extension: v })} />
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="label">¿Cuándo debería firmarlo el cliente?</span>
+        <Eleccion etiqueta="Momento de la firma" valor={c.momento_firma} opciones={MOMENTOS_FIRMA} alCambiar={(v) => set({ momento_firma: v })} />
+      </div>
+      <Pregunta etiqueta="¿Hay algo que sí o sí tiene que estar, o algo que no querés que diga?">
+        <AreaTexto
+          className={claseAreaTexto}
+          placeholder="Por ejemplo: que no pueda grabar las llamadas; no quiero hablar de reembolso en la primera página."
+          value={c.imprescindible ?? ''}
+          onChange={(x) => set({ imprescindible: x.target.value })}
+        />
+      </Pregunta>
+    </>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* 4. Material y reunión                                               */
+/* ------------------------------------------------------------------ */
+type Enlace = { url: string; nota?: string };
+type Reunion = NonNullable<Respuestas['reunion']>;
+
+/** Abre la reserva en una ventana sobre el portal, como en Agenda. Si el navegador la bloquea, sigue el enlace. */
+function abrirReserva(e: React.MouseEvent<HTMLAnchorElement>, url: string) {
+  const ancho = Math.min(1040, window.screen.availWidth - 40);
+  const alto = Math.min(800, window.screen.availHeight - 60);
+  const v = window.open(url, 'firma-agenda', `popup=yes,width=${ancho},height=${alto},left=${Math.round((window.screen.availWidth - ancho) / 2)},top=${Math.round((window.screen.availHeight - alto) / 2)}`);
+  if (v) {
+    e.preventDefault();
+    v.focus();
+  }
+}
+
+const SeccionMaterial: React.FC<{
+  orgId: string;
+  enlaces: Enlace[];
+  setEnlaces: (v: Enlace[]) => void;
+  archivos: ArchivoFicha[];
+  setArchivos: React.Dispatch<React.SetStateAction<ArchivoFicha[]>>;
+  reunion: Reunion;
+  setReunion: (v: Reunion) => void;
+  equipo: PersonaEquipo[];
+}> = ({ orgId, enlaces, setEnlaces, archivos, setArchivos, reunion, setReunion, equipo }) => {
+  const [nuevo, setNuevo] = useState<Enlace>({ url: '' });
+  const [agenda, setAgenda] = useState<Agenda | null | undefined>(undefined);
+  const guardados = enlaces.filter((e) => e.url.trim());
+
+  // La agenda marcada para esta reunión en Administración › Agendas (0085).
+  useEffect(() => {
+    if (!supabase) return;
+    void supabase
+      .from('agendas')
+      .select('*')
+      .eq('activa', true)
+      .eq('en_ficha', true)
+      .or(`organizacion_id.is.null,organizacion_id.eq.${orgId}`)
+      .order('organizacion_id', { ascending: true, nullsFirst: false })
+      .limit(1)
+      .then(({ data }) => setAgenda(((data as Agenda[] | null) ?? [])[0] ?? null));
+  }, [orgId]);
+
+  const sumarLink = () => {
+    let u = nuevo.url.trim();
+    if (!u) return;
+    if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
+    setEnlaces([...guardados, { url: u, nota: nuevo.nota?.trim() || undefined }]);
+    setNuevo({ url: '' });
+  };
+
+  const material = archivos.filter((a) => a.tipo !== 'sociedad');
+  const nombres = equipo.filter((p) => p.nombre.trim()).map((p) => p.nombre.trim());
+
+  return (
+    <>
+      <p className="text-[14.5px] leading-relaxed">Además de la VSL, todo lo que nos ayude a entender qué vive tu cliente después de pagar. Sirve aunque sea un borrador.</p>
+
+      <div className="flex flex-col gap-2">
+        <span className="label">Links</span>
+        <span className="text-[13px] text-piedra leading-snug -mt-1">VSL, landing, checkout, términos, redes, un Loom o una carpeta de Drive.</span>
+        {guardados.length > 0 && (
+          <ul className="flex flex-col gap-2">
+            {guardados.map((e, i) => (
+              <li key={`${e.url}-${i}`} className="flex items-center gap-3 rounded-[12px] border border-borde-suave bg-papel px-3.5 py-2.5 text-[14px]">
+                {e.nota && <span className="font-medium shrink-0">{e.nota}</span>}
+                <a href={e.url} target="_blank" rel="noreferrer" className="text-piedra truncate flex-1 min-w-0 hover:underline">
+                  {e.url.replace(/^https?:\/\//i, '')}
+                </a>
+                <button type="button" className="p-1.5 rounded-[8px] text-piedra hover:text-peligro" aria-label="Quitar este link" onClick={() => setEnlaces(guardados.filter((_, j) => j !== i))}>
+                  <X size={15} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="grid grid-cols-1 tab:grid-cols-[1.6fr_1fr] gap-2">
+          <input
+            className={claseInput}
+            type="url"
+            inputMode="url"
+            aria-label="Link"
+            placeholder="Pegá un link: https://"
+            value={nuevo.url}
+            onChange={(x) => setNuevo({ ...nuevo, url: x.target.value })}
+            onKeyDown={(x) => {
+              if (x.key === 'Enter') {
+                x.preventDefault();
+                sumarLink();
+              }
+            }}
+          />
+          <input
+            className={claseInput}
+            aria-label="¿Qué es?"
+            placeholder="¿Qué es? VSL, checkout, Loom…"
+            value={nuevo.nota ?? ''}
+            onChange={(x) => setNuevo({ ...nuevo, nota: x.target.value })}
+            onKeyDown={(x) => {
+              if (x.key === 'Enter') {
+                x.preventDefault();
+                sumarLink();
+              }
+            }}
+          />
+        </div>
+        <div>
+          <Button variant="ghost" size="sm" onClick={sumarLink} disabled={!nuevo.url.trim()}>
+            <Plus size={15} aria-hidden="true" /> {guardados.length ? 'Sumar otro link' : 'Sumar el link'}
+          </Button>
+        </div>
+      </div>
+
+      <Subida
+        orgId={orgId}
+        tipo="material"
+        titulo="Documentos"
+        ayuda="Subí todos los que quieras: temario, presentación, guion de venta, una llamada grabada, el contrato o los términos que usás hoy. PDF, Word, PowerPoint, Excel, fotos, audio o video, de hasta 20 MB cada uno. Si un video pesa más, pegá el link arriba."
+        acepta={ACEPTA_MATERIAL}
+        archivos={material}
+        setArchivos={setArchivos}
+        todos
+      />
+
+      <div className="border-t border-separador pt-5 flex flex-col gap-3">
+        <span className="label">¿Nos reunimos con tu equipo de servicio?</span>
+        <p className="text-[13.5px] text-piedra leading-relaxed -mt-1">
+          Una llamada con quien atiende a tus clientes (account manager, coach o soporte) para completar lo que falte. Así no tenés que escribir todo vos.
+        </p>
+        <Eleccion
+          etiqueta="Reunión con tu equipo de servicio"
+          valor={reunion.quiere}
+          opciones={[
+            { valor: 'si', texto: 'Sí, coordinemos' },
+            { valor: 'no', texto: 'No hace falta' },
+          ]}
+          alCambiar={(v) => setReunion({ ...reunion, quiere: v })}
+        />
+        {reunion.quiere === 'si' && (
+          <div className="flex flex-col gap-4 rounded-[14px] bg-marfil/60 p-4">
+            <div className="grid grid-cols-1 tab:grid-cols-2 gap-4">
+              <Campo etiqueta="¿Con quién?">
+                <input className={claseInput} list="ficha-equipo" placeholder="Nombre y rol" value={reunion.con ?? ''} onChange={(x) => setReunion({ ...reunion, con: x.target.value })} />
+                <datalist id="ficha-equipo">
+                  {nombres.map((n) => (
+                    <option key={n} value={n} />
+                  ))}
+                </datalist>
+              </Campo>
+              <Campo etiqueta="WhatsApp o mail">
+                <input className={claseInput} value={reunion.contacto ?? ''} onChange={(x) => setReunion({ ...reunion, contacto: x.target.value })} />
+              </Campo>
+            </div>
+            {agenda ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[13.5px] text-piedra leading-snug">Elegí el día y la hora, con al menos 48 horas de anticipación. La invitación les llega por mail.</p>
+                <a href={agenda.url} target="_blank" rel="noreferrer" onClick={(e) => abrirReserva(e, agenda.url)} className={claseBotonHero('primary')}>
+                  <CalendarDays size={16} aria-hidden="true" /> Agendar la reunión
+                </a>
+              </div>
+            ) : agenda === null ? (
+              <p className="text-[13.5px] text-piedra leading-snug">Te escribimos para coordinar el día, con al menos 48 horas de anticipación.</p>
+            ) : null}
+          </div>
+        )}
+      </div>
+    </>
+  );
+};
 
 /** Zona para subir archivos de un tipo, con la lista de lo ya subido. */
-const Subida: React.FC<{ orgId: string; tipo: TipoArchivo; titulo: string; ayuda?: string; archivos: ArchivoFicha[]; setArchivos: React.Dispatch<React.SetStateAction<ArchivoFicha[]>> }> = ({ orgId, tipo, titulo, ayuda, archivos, setArchivos }) => {
+const Subida: React.FC<{
+  orgId: string;
+  tipo: TipoArchivo;
+  titulo: string;
+  ayuda?: string;
+  acepta?: string;
+  /** Lista todos los archivos recibidos, no solo los de su tipo. */
+  todos?: boolean;
+  archivos: ArchivoFicha[];
+  setArchivos: React.Dispatch<React.SetStateAction<ArchivoFicha[]>>;
+}> = ({ orgId, tipo, titulo, ayuda, acepta = ACEPTA_ARCHIVOS, todos, archivos, setArchivos }) => {
   const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const propios = archivos.filter((a) => a.tipo === tipo);
+  const propios = todos ? archivos : archivos.filter((a) => a.tipo === tipo);
   const id = `subida-${tipo}`;
 
   const subir = async (lista: FileList | null) => {
@@ -670,11 +984,11 @@ const Subida: React.FC<{ orgId: string; tipo: TipoArchivo; titulo: string; ayuda
         <label htmlFor={id} className={`button button--outline button--sm cursor-pointer ${subiendo ? 'opacity-60 pointer-events-none' : ''}`}>
           <Upload size={14} aria-hidden="true" /> {subiendo ? 'Subiendo…' : 'Subir'}
         </label>
-        <input id={id} type="file" multiple accept={ACEPTA_ARCHIVOS} className="sr-only" onChange={(e) => void subir(e.target.files).then(() => (e.target.value = ''))} />
+        <input id={id} type="file" multiple accept={acepta} className="sr-only" onChange={(e) => void subir(e.target.files).then(() => (e.target.value = ''))} />
       </div>
       {ayuda && <p className="text-[13px] text-piedra leading-snug">{ayuda}</p>}
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {propios.length > 0 && <ListaArchivos archivos={propios} alQuitar={(a) => void borrarArchivo(a).then((e) => (e ? setError(e) : setArchivos((x) => x.filter((y) => y.id !== a.id))))} />}
+      {propios.length > 0 && <ListaArchivos archivos={propios} conTipo={todos} alQuitar={(a) => void borrarArchivo(a).then((e) => (e ? setError(e) : setArchivos((x) => x.filter((y) => y.id !== a.id))))} />}
     </div>
   );
 };

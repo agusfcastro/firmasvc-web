@@ -29,7 +29,7 @@ export const Agenda: React.FC<{ perfil: Perfil; organizacion: Organizacion | nul
 
   useEffect(() => {
     if (!supabase) return;
-    let q = supabase.from('agendas').select('*').eq('activa', true).order('orden').order('titulo');
+    let q = supabase.from('agendas').select('*').eq('activa', true).eq('en_ficha', false).order('orden').order('titulo');
     // En "Ver como" el admin ve solo lo que vería esa empresa.
     if (esAdmin) q = q.is('organizacion_id', null);
     else if (organizacion?.id) q = q.or(`organizacion_id.is.null,organizacion_id.eq.${organizacion.id}`);

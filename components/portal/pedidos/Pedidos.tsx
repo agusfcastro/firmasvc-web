@@ -6,6 +6,7 @@ import { navegar } from '../navegacion';
 import { useVistaPrevia } from '../vistaPrevia';
 import { avisarPorMail } from '../asuntos';
 import { Aviso, Encabezado, Enlace, Interruptor, Marco, claseInput } from '../ui';
+import { AreaTexto } from '../AreaTexto';
 import { permisosDe, type Organizacion, type Perfil } from '../tipos';
 import { MODELOS, modeloDe, type ClaveModelo } from './modelos';
 import { idModeloPropio, modeloDesdePropio, rutaModeloPropio, type DefinicionFormulario, type ModeloPropio } from './propio';
@@ -97,6 +98,8 @@ async function guardarEsquemaDe(modelo: Modelo, orgId: string, r: Respuestas, ex
 }
 
 const claseTextarea = `${claseInput.replace('h-10', 'min-h-[96px]')} py-3 leading-[1.5]`;
+/** Una línea que crece si la respuesta no entra. */
+const claseCrece = `${claseInput.replace('h-10', 'min-h-10')} py-2 leading-[1.5]`;
 const ZONA = 'America/Argentina/Buenos_Aires';
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { timeZone: ZONA, day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -672,10 +675,10 @@ export const CampoPregunta: React.FC<{ pregunta: Pregunta; respuestas: Respuesta
   let control: React.ReactNode;
   switch (p.tipo) {
     case 'texto':
-      control = <input id={id} className={claseInput} value={valor} placeholder={p.ejemplo} maxLength={300} onChange={(e) => alCambiar(p.clave, e.target.value)} />;
+      control = <AreaTexto id={id} sinDictado rows={1} className={claseCrece} value={valor} placeholder={p.ejemplo} maxLength={300} onChange={(e) => alCambiar(p.clave, e.target.value)} />;
       break;
     case 'largo':
-      control = <textarea id={id} className={claseTextarea} value={valor} placeholder={p.ejemplo} maxLength={3000} onChange={(e) => alCambiar(p.clave, e.target.value)} />;
+      control = <AreaTexto id={id} className={claseTextarea} value={valor} placeholder={p.ejemplo} maxLength={3000} onChange={(e) => alCambiar(p.clave, e.target.value)} />;
       break;
     case 'sino':
       control = (

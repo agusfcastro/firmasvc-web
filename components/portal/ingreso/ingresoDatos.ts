@@ -74,7 +74,7 @@ export async function subirArchivo(orgId: string, tipo: TipoArchivo, archivo: Fi
   const ruta = `${orgId}/${crypto.randomUUID()}-${nombreLimpio(archivo.name)}`;
   const { error: es } = await sb.storage.from(BUCKET_INGRESO).upload(ruta, archivo, { contentType: archivo.type || undefined, upsert: false });
   if (es) {
-    return { error: /mime|not supported|type/i.test(es.message) ? `«${archivo.name}» no se puede subir. Usá PDF, Word o una foto.` : mensajeAmable(es, 'No se pudo subir el archivo.') };
+    return { error: /mime|not supported|type/i.test(es.message) ? `«${archivo.name}» no se puede subir. Usá PDF, Word, PowerPoint, Excel, una foto, un audio o un video.` : mensajeAmable(es, 'No se pudo subir el archivo.') };
   }
   const { data, error } = await sb
     .from('ficha_ingreso_archivos')

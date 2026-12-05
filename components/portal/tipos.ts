@@ -106,6 +106,8 @@ export interface Agenda {
   url: string;
   orden: number;
   activa: boolean;
+  /** La agenda de la reunión con el equipo de servicio del cliente, que se reserva desde la ficha de ingreso (0085). No se lista en Agenda. */
+  en_ficha?: boolean;
 }
 
 export type SeccionDocumento = 'servicio' | 'equipo' | 'otros';

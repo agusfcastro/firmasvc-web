@@ -6,7 +6,7 @@
  *   ?pantalla=firmas         Firmas visto por FIRMA
  *   ?pantalla=admin-documentos  Administración › Documentos
  *   ?pantalla=inicio         Inicio del titular, con el aviso de la ficha de ingreso
- *   ?pantalla=ingreso        Ficha de ingreso «Contanos tu negocio» del titular (?ficha=norte la muestra enviada)
+ *   ?pantalla=ingreso        Ficha de ingreso «Contanos tu negocio» del titular (?ficha=norte la muestra enviada, ?paso=2 abre ese paso)
  *   ?pantalla=admin-fichas   Administración › Fichas de ingreso (?empresa=org-norte abre una)
  *   ?ruta=/portal/crm/...    cualquier pantalla del CRM como la ve el titular (ficha, casos, reuniones…)
  *   ?ruta=/portal/equipo/... cualquier pantalla de Equipo como la ve el titular (atencion, persona/<id>…)
@@ -88,7 +88,8 @@ if (rutaCrm?.startsWith('/portal/crm')) {
   ruta = '/portal/admin/fichas';
   contenido = <PanelAdmin perfil={firma} ruta={ruta} />;
 }
-window.history.replaceState(null, '', `${ruta}${empresa ? `?empresa=${empresa}` : ''}`);
+const paso = q.get('paso');
+window.history.replaceState(null, '', `${ruta}${empresa ? `?empresa=${empresa}` : paso ? `?paso=${paso}` : ''}`);
 // Las pantallas del CRM se mueven con navegar(): se vuelve a pintar la de la dirección nueva.
 if (rutaCrm) window.addEventListener('popstate', () => window.location.replace(`/?ruta=${encodeURIComponent(window.location.pathname)}`));
 

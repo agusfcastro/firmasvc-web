@@ -7,7 +7,12 @@ export type Area = 'clientes' | 'equipo' | 'servicio' | 'marca' | 'sociedad';
 export type TieneSociedad = 'si' | 'no' | 'tramite';
 export type EstadoFicha = 'borrador' | 'enviada' | 'aprobada';
 export type RolEquipo = 'csm' | 'closer' | 'setter' | 'otro';
-export type TipoArchivo = 'sociedad' | 'contrato_clientes' | 'contrato_equipo' | 'reembolso' | 'reclamo' | 'otro';
+export type TipoArchivo = 'sociedad' | 'contrato_clientes' | 'contrato_equipo' | 'reembolso' | 'reclamo' | 'material' | 'otro';
+/** Lo que el cliente busca de su contrato de servicio (0085). */
+export type Objetivo = 'reembolsos' | 'cobros' | 'venta' | 'documentado';
+export type Extension = 'corto' | 'completo' | 'firma';
+export type MomentoFirma = 'antes' | 'al_pagar' | 'recomendar';
+export type Rango = 'ninguno' | '1_3' | '4_10' | 'mas_10' | 'no_se';
 
 export interface PersonaEquipo {
   nombre: string;
@@ -15,6 +20,8 @@ export interface PersonaEquipo {
   rol: RolEquipo | '';
   cargo?: string;
   contratacion?: string;
+  /** WhatsApp, opcional. Al invitarla queda en equipo_miembros.telefono. */
+  whatsapp?: string;
 }
 
 export interface Respuestas {
@@ -33,6 +40,25 @@ export interface Respuestas {
   /** pais: dónde está constituida (código ISO). */
   sociedad?: { tipo?: string; razon_social?: string; numero_fiscal?: string; pais?: string };
   preocupacion?: string;
+  /** Tu servicio (0085): con esto se arma el contrato con sus clientes. */
+  servicio?: {
+    que_vende?: string;
+    incluye?: string;
+    promesas?: string;
+    no_incluye?: string;
+    precios?: string;
+    pasarelas?: string[];
+    aceptacion?: string;
+    ultimo_problema?: string;
+    /** Reembolsos o contracargos del último año. */
+    reembolsos?: Rango;
+    /** Clientes que hoy deben cuotas. */
+    morosos?: Rango;
+  };
+  /** Tu contrato (0085): lo que busca, en orden. */
+  contrato?: { objetivos?: Objetivo[]; extension?: Extension; momento_firma?: MomentoFirma; imprescindible?: string };
+  /** Reunión con su equipo de servicio (0085). La reserva en la agenda marcada en_ficha. */
+  reunion?: { quiere?: 'si' | 'no'; con?: string; contacto?: string };
   equipo?: PersonaEquipo[];
   enlaces?: { url: string; nota?: string }[];
   contacto?: { nombre?: string; telefono?: string; horario?: string };
@@ -73,6 +99,8 @@ export const FICHA_DESDE = '2026-12-04T03:00:00Z';
 export const pideFicha = (creadoEn: string | null | undefined): boolean => Boolean(creadoEn) && Date.parse(creadoEn!) >= Date.parse(FICHA_DESDE);
 export const MAX_ARCHIVO = 20 * 1024 * 1024;
 export const ACEPTA_ARCHIVOS = '.pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,.heic';
+/** Material del servicio (0085): además, presentaciones, planillas, texto, audio y video. */
+export const ACEPTA_MATERIAL = `${ACEPTA_ARCHIVOS},.ppt,.pptx,.xls,.xlsx,.txt,.mp3,.m4a,.wav,.ogg,.mp4,.mov,.webm`;
 
 /** Las áreas del orden de prioridades, con lo que cubre cada una. */
 export const AREAS: { clave: Area; titulo: string; texto: string }[] = [
@@ -136,6 +164,9 @@ export const MONEDAS_FICHA = ['USD', 'ARS', 'PEN', 'EUR', 'Cripto'];
 
 export const TIPOS_SOCIEDAD = ['LLC', 'Corporation (Inc.)', 'SAS', 'SRL', 'SA', 'SAC', 'Otra'];
 
+/** El mismo formato que acepta equipo_miembros.telefono (0082). */
+export const WHATSAPP_VALIDO = /^\+?[0-9 ()-]{6,24}$/;
+
 export const ROLES_EQUIPO: { valor: RolEquipo; texto: string }[] = [
   { valor: 'csm', texto: 'Account Manager' },
   { valor: 'closer', texto: 'Closer' },
@@ -157,6 +188,7 @@ export const TIPOS_ARCHIVO: { valor: TipoArchivo; texto: string }[] = [
   { valor: 'contrato_equipo', texto: 'Contrato con el equipo' },
   { valor: 'reembolso', texto: 'Política de reembolso o términos' },
   { valor: 'reclamo', texto: 'Reclamo o carta documento' },
+  { valor: 'material', texto: 'Material del servicio' },
   { valor: 'otro', texto: 'Otro documento' },
 ];
 
@@ -176,12 +208,43 @@ export const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Las secciones del formulario, en orden. */
 export const SECCIONES = [
   { clave: 'empresa', titulo: 'Tu empresa' },
-  { clave: 'prioridades', titulo: 'Tus prioridades' },
+  { clave: 'servicio', titulo: 'Tu servicio' },
+  { clave: 'contrato', titulo: 'Tu contrato' },
+  { clave: 'material', titulo: 'Material y reunión' },
   { clave: 'equipo', titulo: 'Tu equipo' },
-  { clave: 'ventas', titulo: 'Cómo vendés' },
-  { clave: 'papeles', titulo: 'Lo que ya tenés' },
+  { clave: 'prioridades', titulo: 'Tus prioridades' },
   { clave: 'contacto', titulo: 'Cómo te avisamos' },
 ] as const;
+
+export const OBJETIVOS: { clave: Objetivo; titulo: string; texto: string }[] = [
+  { clave: 'reembolsos', titulo: 'Evitar reembolsos', texto: 'Garantía de proceso, plazos y condiciones claras para pedir la devolución.' },
+  { clave: 'cobros', titulo: 'Asegurar los cobros', texto: 'Cuotas, morosos, contracargos y qué pasa si deja de pagar.' },
+  { clave: 'venta', titulo: 'Que no frene la venta', texto: 'Que el cliente lo lea y lo firme rápido, sin asustarse.' },
+  { clave: 'documentado', titulo: 'Tener todo documentado', texto: 'Que cada situación quede cubierta, aunque el documento sea más largo.' },
+];
+export const tituloObjetivo = (o: Objetivo): string => OBJETIVOS.find((x) => x.clave === o)?.titulo ?? o;
+
+export const EXTENSIONES: { valor: Extension; texto: string }[] = [
+  { valor: 'corto', texto: 'Corto y claro, de 2 a 4 páginas' },
+  { valor: 'completo', texto: 'Completo y detallado' },
+  { valor: 'firma', texto: 'Que lo decida FIRMA' },
+];
+
+export const MOMENTOS_FIRMA: { valor: MomentoFirma; texto: string }[] = [
+  { valor: 'antes', texto: 'Antes de pagar' },
+  { valor: 'al_pagar', texto: 'Apenas paga, en el onboarding' },
+  { valor: 'recomendar', texto: 'No sé, recomendame' },
+];
+
+export const RANGOS: { valor: Rango; texto: string }[] = [
+  { valor: 'ninguno', texto: 'Ninguno' },
+  { valor: '1_3', texto: '1 a 3' },
+  { valor: '4_10', texto: '4 a 10' },
+  { valor: 'mas_10', texto: 'Más de 10' },
+  { valor: 'no_se', texto: 'No sé' },
+];
+
+export const textoDe = <T extends string>(lista: { valor: T; texto: string }[], v: T | undefined): string => (v ? (lista.find((x) => x.valor === v)?.texto ?? v) : '');
 
 export type ClaveSeccion = (typeof SECCIONES)[number]['clave'];
 
@@ -191,6 +254,8 @@ export function faltantes(f: Pick<Ficha, 'respuestas' | 'tiene_sociedad' | 'prio
   const lista: { seccion: ClaveSeccion; texto: string }[] = [];
   if ((r.empresa?.nombre_comercial ?? '').trim().length < 2) lista.push({ seccion: 'empresa', texto: 'El nombre de tu empresa.' });
   if (!f.tiene_sociedad) lista.push({ seccion: 'empresa', texto: 'Si ya tenés una sociedad constituida.' });
+  if ((r.servicio?.que_vende ?? '').trim().length < 2) lista.push({ seccion: 'servicio', texto: 'Qué vendés y a quién.' });
+  if ((r.servicio?.incluye ?? '').trim().length < 2) lista.push({ seccion: 'servicio', texto: 'Qué incluye tu servicio.' });
   const esperadas = areasParaOrdenar(f.tiene_sociedad);
   if (f.prioridades.length !== esperadas.length || !esperadas.every((a) => f.prioridades.includes(a))) lista.push({ seccion: 'prioridades', texto: 'El orden de todas las áreas.' });
   const mails = new Set<string>();
@@ -198,6 +263,11 @@ export function faltantes(f: Pick<Ficha, 'respuestas' | 'tiene_sociedad' | 'prio
     const mail = p.email.trim().toLowerCase();
     if (p.nombre.trim().length < 2 || !EMAIL_VALIDO.test(mail) || !p.rol || (p.rol === 'otro' && (p.cargo ?? '').trim().length < 2) || mails.has(mail)) {
       lista.push({ seccion: 'equipo', texto: 'Completá nombre, mail y rol de cada persona del equipo, sin repetir mails.' });
+      break;
+    }
+    const wsp = (p.whatsapp ?? '').trim();
+    if (wsp && !WHATSAPP_VALIDO.test(wsp)) {
+      lista.push({ seccion: 'equipo', texto: 'Revisá el WhatsApp de cada persona: solo números, con el código de país.' });
       break;
     }
     mails.add(mail);
@@ -212,9 +282,11 @@ export function seccionesCompletas(f: Pick<Ficha, 'respuestas' | 'tiene_sociedad
   const falta = new Set(faltantes(f).map((x) => x.seccion));
   if (!falta.has('empresa')) hechas.add('empresa');
   if (!falta.has('prioridades')) hechas.add('prioridades');
+  if (!falta.has('servicio')) hechas.add('servicio');
+  const c = r.contrato ?? {};
+  if ((c.objetivos ?? []).length === OBJETIVOS.length && c.extension && c.momento_firma) hechas.add('contrato');
+  if ((r.enlaces ?? []).some((e) => e.url.trim()) || archivos > 0 || r.reunion?.quiere) hechas.add('material');
   if ((r.equipo ?? []).length > 0 && !falta.has('equipo')) hechas.add('equipo');
-  if ((r.enlaces ?? []).some((e) => e.url.trim())) hechas.add('ventas');
-  if (archivos > 0) hechas.add('papeles');
   if ((r.contacto?.telefono ?? '').trim()) hechas.add('contacto');
   return hechas;
 }
