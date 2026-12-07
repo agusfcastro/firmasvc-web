@@ -847,7 +847,7 @@ export async function POST(request: Request): Promise<Response> {
       const turno = new Set(enTurno((data ?? []) as Firmante[], s.secuencial).map((f) => f.id));
       const enlaces = ((data ?? []) as Firmante[])
         .filter((f) => f.estado !== 'firmado' && f.estado !== 'rechazado')
-        .map((f) => ({ firmante_id: f.id, nombre: f.nombre, email: f.email, url: enlaceFirmante(f), turno: turno.has(f.id) }));
+        .map((f) => ({ firmante_id: f.id, nombre: f.nombre, email: f.email, url: enlaceFirmante(f), turno: turno.has(f.id), pedir_documento: f.pedir_documento }));
       return json({ ok: true, enlaces });
     }
 

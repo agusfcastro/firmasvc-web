@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, FileUp, Pencil, Plus, RefreshCw, Send, ShieldCheck, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, ArrowUpRight, FileUp, Pencil, Plus, RefreshCw, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { navegar } from '../navegacion';
@@ -86,7 +86,30 @@ const claseBotonPrincipal = claseBotonHero('primary', 'lg');
 /* ==================================================================== */
 /* Listado                                                                */
 /* ==================================================================== */
-type Filtro = 'en_curso' | 'completado' | 'cerrados' | 'todos';
+type Filtro = 'en_curso' | 'vencidos' | 'completado' | 'cerrados' | 'todos';
+type Plazo = 'todos' | '3' | '7' | '30';
+type Columna = 'documento' | 'cliente' | 'firmas' | 'estado' | 'enviado' | 'vence';
+
+const DIA_MS = 86400000;
+
+/**
+ * Estado que se ve en el listado. Un envío en curso con el plazo pasado ya está
+ * vencido aunque la base lo marque recién cuando alguien lo abre.
+ */
+type EstadoVisto = 'en_curso' | 'vencido' | 'completado' | 'anulado' | 'rechazado';
+const estadoVisto = (s: Sobre): EstadoVisto => (s.estado === 'en_curso' && new Date(s.vence_en).getTime() < Date.now() ? 'vencido' : s.estado);
+
+/** Un color por estado: pendiente en ámbar, firmado en verde, vencido en rojo y los cerrados a mano en gris o negro. */
+const ETIQUETA_ESTADO: Record<EstadoVisto, { texto: string; tono: 'bosque' | 'piedra' | 'alerta' | 'tinta' | 'aviso' | 'exito' }> = {
+  en_curso: { texto: 'Pendiente', tono: 'aviso' },
+  vencido: { texto: 'Vencido', tono: 'alerta' },
+  completado: { texto: 'Firmado', tono: 'exito' },
+  anulado: { texto: 'Anulado', tono: 'piedra' },
+  rechazado: { texto: 'Rechazado', tono: 'tinta' },
+};
+/** Orden de la columna Estado: primero lo que pide acción. */
+const RANGO_ESTADO: Record<EstadoVisto, number> = { vencido: 0, en_curso: 1, rechazado: 2, completado: 3, anulado: 4 };
+const CERRADOS: EstadoVisto[] = ['anulado', 'rechazado'];
 
 const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> = ({ perfil, organizacion }) => {
   const vista = useVistaPrevia();
@@ -98,8 +121,9 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
   const [filtro, setFiltro] = useState<Filtro>('en_curso');
   const [filtroOrg, setFiltroOrg] = useState(empresaInicial);
   const [busqueda, setBusqueda] = useState('');
-  // Orden por fecha de envío: primero los más recientes, o primero los más antiguos.
-  const [recientesPrimero, setRecientesPrimero] = useState(true);
+  const [plazo, setPlazo] = useState<Plazo>('todos');
+  // Orden por cualquier columna. Arranca por fecha de envío, lo más reciente arriba.
+  const [orden, setOrden] = useState<{ col: Columna; desc: boolean }>({ col: 'enviado', desc: true });
   const cupo = useCupoFirmas(esAdmin ? null : vista?.orgId ?? organizacion?.id);
   const sinCupo = firmasAgotadas(cupo);
 
@@ -144,16 +168,77 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
     if (esAdmin && filtroOrg !== 'todas' && (filtroOrg === PROPIOS ? s.organizacion_id !== null : s.organizacion_id !== filtroOrg)) return false;
     return !q || s.titulo.toLowerCase().includes(q) || (porSobre.get(s.id) ?? []).some((f) => f.nombre.toLowerCase().includes(q));
   });
-  const hayFiltros = q !== '' || (esAdmin && filtroOrg !== 'todas');
+  const hayFiltros = q !== '' || (esAdmin && filtroOrg !== 'todas') || plazo !== 'todos';
   const cuenta = {
-    en_curso: todos.filter((s) => s.estado === 'en_curso').length,
+    en_curso: todos.filter((s) => estadoVisto(s) === 'en_curso').length,
+    vencidos: todos.filter((s) => estadoVisto(s) === 'vencido').length,
     completado: todos.filter((s) => s.estado === 'completado').length,
-    cerrados: todos.filter((s) => ['rechazado', 'anulado', 'vencido'].includes(s.estado)).length,
+    cerrados: todos.filter((s) => CERRADOS.includes(estadoVisto(s))).length,
+  };
+  // El plazo mira los pendientes que vencen dentro de esos días.
+  const dentroDelPlazo = (s: Sobre) => {
+    if (plazo === 'todos') return true;
+    const falta = new Date(s.vence_en).getTime() - Date.now();
+    return estadoVisto(s) === 'en_curso' && falta <= Number(plazo) * DIA_MS;
+  };
+  const clienteDe = (s: Sobre) => (s.organizacion_id ? orgs[s.organizacion_id] ?? '' : 'Propio de FIRMA');
+  const firmasDe = (s: Sobre) => {
+    const fs = porSobre.get(s.id) ?? [];
+    return fs.length ? fs.filter((f) => f.estado === 'firmado').length / fs.length : 0;
+  };
+  const valor = (s: Sobre, col: Columna): number | string => {
+    switch (col) {
+      case 'documento':
+        return s.titulo.toLowerCase();
+      case 'cliente':
+        return clienteDe(s).toLowerCase();
+      case 'firmas':
+        return firmasDe(s);
+      case 'estado':
+        return RANGO_ESTADO[estadoVisto(s)];
+      case 'enviado':
+        return new Date(s.creado_en).getTime();
+      case 'vence':
+        // Sin plazo (firmados y cerrados) van siempre al final.
+        return estadoVisto(s) === 'en_curso' || estadoVisto(s) === 'vencido' ? new Date(s.vence_en).getTime() : orden.desc ? -Infinity : Infinity;
+    }
   };
   const lista = todos
-    .filter((s) => (filtro === 'todos' ? true : filtro === 'cerrados' ? ['rechazado', 'anulado', 'vencido'].includes(s.estado) : s.estado === filtro))
-    .sort((a, b) => (new Date(a.creado_en).getTime() - new Date(b.creado_en).getTime()) * (recientesPrimero ? -1 : 1));
-  const vencenPronto = todos.filter((s) => s.estado === 'en_curso' && new Date(s.vence_en).getTime() - Date.now() < 3 * 86400000).length;
+    .filter((s) => {
+      const e = estadoVisto(s);
+      if (filtro === 'en_curso') return e === 'en_curso';
+      if (filtro === 'vencidos') return e === 'vencido';
+      if (filtro === 'completado') return e === 'completado';
+      if (filtro === 'cerrados') return CERRADOS.includes(e);
+      return true;
+    })
+    .filter(dentroDelPlazo)
+    .sort((a, b) => {
+      const x = valor(a, orden.col);
+      const y = valor(b, orden.col);
+      const d = typeof x === 'string' && typeof y === 'string' ? x.localeCompare(y, 'es') : (x as number) < (y as number) ? -1 : (x as number) > (y as number) ? 1 : 0;
+      // A igualdad, lo más reciente arriba.
+      return (orden.desc ? -d : d) || new Date(b.creado_en).getTime() - new Date(a.creado_en).getTime();
+    });
+  const vencenPronto = todos.filter((s) => estadoVisto(s) === 'en_curso' && new Date(s.vence_en).getTime() - Date.now() < 3 * DIA_MS).length;
+  const ordenarPor = (col: Columna) =>
+    setOrden((o) => (o.col === col ? { col, desc: !o.desc } : { col, desc: col === 'enviado' || col === 'firmas' }));
+  const Encabezo: React.FC<{ col: Columna; children: React.ReactNode }> = ({ col, children }) => {
+    const activa = orden.col === col;
+    return (
+      <th aria-sort={activa ? (orden.desc ? 'descending' : 'ascending') : 'none'}>
+        <button
+          type="button"
+          onClick={() => ordenarPor(col)}
+          title={`Ordenar por ${String(children).toLowerCase()}`}
+          className={`inline-flex items-center gap-1 font-medium hover:text-tinta transition-colors duration-150 ${activa ? 'text-tinta' : ''}`}
+        >
+          {children}
+          {activa ? orden.desc ? <ArrowDown size={14} aria-hidden="true" /> : <ArrowUp size={14} aria-hidden="true" /> : <ArrowUpDown size={13} aria-hidden="true" className="opacity-40" />}
+        </button>
+      </th>
+    );
+  };
 
   return (
     <>
@@ -187,9 +272,10 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
         <Cifras
           cargando={sobres === null}
           items={[
-            { titulo: 'En curso', valor: cuenta.en_curso },
+            { titulo: 'Pendientes', valor: cuenta.en_curso },
             { titulo: 'Firmados', valor: cuenta.completado },
             { titulo: 'Vencen en 3 días', valor: vencenPronto, alerta: vencenPronto > 0 },
+            { titulo: 'Vencidos', valor: cuenta.vencidos, alerta: cuenta.vencidos > 0 },
           ]}
         />
 
@@ -210,15 +296,22 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
                   ))}
               </Selector>
             )}
+            <Selector className={`${claseInput} !w-auto min-w-[200px]`} value={plazo} onChange={(e) => setPlazo(e.target.value as Plazo)} aria-label="Filtrar por plazo">
+              <option value="todos">Cualquier plazo</option>
+              <option value="3">Vencen en 3 días</option>
+              <option value="7">Vencen en 7 días</option>
+              <option value="30">Vencen en 30 días</option>
+            </Selector>
             <input className={`${claseInput} !w-full tab:!w-72`} placeholder="Buscar por documento o firmante" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar envíos" />
           </div>
           <Pestanas<Filtro>
             activa={filtro}
             alCambiar={setFiltro}
             items={[
-              { clave: 'en_curso', titulo: 'En curso', cuenta: cuenta.en_curso },
+              { clave: 'en_curso', titulo: 'Pendientes', cuenta: cuenta.en_curso },
+              { clave: 'vencidos', titulo: 'Vencidos', cuenta: cuenta.vencidos },
               { clave: 'completado', titulo: 'Firmados', cuenta: cuenta.completado },
-              { clave: 'cerrados', titulo: 'Cerrados', cuenta: cuenta.cerrados },
+              { clave: 'cerrados', titulo: 'Anulados y rechazados', cuenta: cuenta.cerrados },
               { clave: 'todos', titulo: 'Todos', cuenta: todos.length },
             ]}
           />
@@ -239,29 +332,20 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
               <table className="tabla tabla-media">
                 <thead>
                   <tr>
-                    <th>Documento</th>
-                    {esAdmin && <th>Cliente</th>}
-                    <th>Firmas</th>
-                    <th>Estado</th>
-                    <th aria-sort={recientesPrimero ? 'descending' : 'ascending'}>
-                      <button
-                        type="button"
-                        onClick={() => setRecientesPrimero((v) => !v)}
-                        title={recientesPrimero ? 'Ordenar del más antiguo al más reciente' : 'Ordenar del más reciente al más antiguo'}
-                        className="inline-flex items-center gap-1 font-medium hover:text-tinta transition-colors duration-150"
-                      >
-                        Enviado
-                        {recientesPrimero ? <ArrowDown size={14} aria-hidden="true" /> : <ArrowUp size={14} aria-hidden="true" />}
-                      </button>
-                    </th>
-                    <th>Vence</th>
+                    <Encabezo col="documento">Documento</Encabezo>
+                    {esAdmin && <Encabezo col="cliente">Cliente</Encabezo>}
+                    <Encabezo col="firmas">Firmas</Encabezo>
+                    <Encabezo col="estado">Estado</Encabezo>
+                    <Encabezo col="enviado">Enviado</Encabezo>
+                    <Encabezo col="vence">Vence</Encabezo>
                   </tr>
                 </thead>
                 <tbody>
                   {lista.map((s) => {
                     const fs = porSobre.get(s.id) ?? [];
                     const firmaron = fs.filter((f) => f.estado === 'firmado').length;
-                    const e = ESTADO_SOBRE[s.estado];
+                    const visto = estadoVisto(s);
+                    const e = ETIQUETA_ESTADO[visto];
                     return (
                       <tr key={s.id} className="fila-link" onClick={(e) => !(e.target as HTMLElement).closest('a, button') && navegar(`/portal/firmas/${s.id}`)}>
                         <td>
@@ -278,7 +362,7 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
                           <Etiqueta tono={s.error_sellado ? 'alerta' : e.tono}>{s.error_sellado && s.estado === 'en_curso' ? 'Armando PDF' : e.texto}</Etiqueta>
                         </td>
                         <td className="text-sm whitespace-nowrap">{new Date(s.creado_en).toLocaleDateString('es-AR')}</td>
-                        <td className="text-sm whitespace-nowrap">{s.estado === 'en_curso' ? new Date(s.vence_en).toLocaleDateString('es-AR') : '·'}</td>
+                        <td className={`text-sm whitespace-nowrap ${visto === 'vencido' ? 'text-peligro font-medium' : ''}`}>{visto === 'en_curso' || visto === 'vencido' ? new Date(s.vence_en).toLocaleDateString('es-AR') : '·'}</td>
                       </tr>
                     );
                   })}

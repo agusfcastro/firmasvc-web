@@ -1179,9 +1179,11 @@ export const Cargando: React.FC = () => (
 );
 
 /** Estado con punto de color, con el Chip de HeroUI (.chip de @heroui/styles). */
-export const Etiqueta: React.FC<{ children: React.ReactNode; tono?: 'bosque' | 'piedra' | 'alerta' | 'tinta' }> = ({ children, tono = 'piedra' }) => {
+export const Etiqueta: React.FC<{ children: React.ReactNode; tono?: 'bosque' | 'piedra' | 'alerta' | 'tinta' | 'aviso' | 'exito' }> = ({ children, tono = 'piedra' }) => {
   const c = {
     bosque: 'chip--primary chip--accent',
+    aviso: 'chip--warning chip--soft',
+    exito: 'chip--default !bg-exito-suave !text-exito',
     piedra: 'chip--default',
     alerta: 'chip--danger chip--soft',
     tinta: 'chip--tertiary ring-1 ring-inset ring-tinta',
