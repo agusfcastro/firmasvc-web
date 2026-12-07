@@ -28,6 +28,7 @@ import { COLUMNAS_FIRMANTE, type Firmante, type Sobre } from './firmas/api';
 import type { Asunto, Novedad } from './asuntos';
 import { cuotaPorAutorizar, desdeAutoriza, enPagoUnico, type Abono } from './abonos';
 import { OnboardingsDia } from './crm/OnboardingsDia';
+import { ParaFirmar } from './firmas/ParaFirmar';
 import { TarjetaAvisos } from './TarjetaAvisos';
 import { AvisoFicha } from './ingreso/AvisoFicha';
 import { ROTULO_PLAN, duracion, firmasOcupadas, usoAgenda, usoFirmas, type Plan, type UsoAgenda, type UsoFirmas } from './planes';
@@ -533,6 +534,8 @@ const InicioCliente: React.FC<{ estado: EstadoSesion }> = ({ estado }) => {
 
         <div className="grid grid-cols-1 min-[1200px]:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
           <div className="flex flex-col gap-6 min-w-0">
+            {/* El titular firma desde acá lo que le mandaron, con su sesión y sin código por mail. En «Ver como» no aparece. */}
+            {perfil!.rol === 'titular' && !vista && <ParaFirmar nombre={perfil!.nombre ?? ''} />}
             {permisos.crm && orgId && <OnboardingsDia orgId={orgId} />}
             {(permisos.casos || permisos.documentosLegales || permisos.crm) && (
               <Tarjeta titulo="Para hoy" cuenta={pendientes.length}>

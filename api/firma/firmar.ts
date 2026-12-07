@@ -604,11 +604,13 @@ async function armarFinal(sb: SupabaseClient, sobre: Sobre, firmantes: Firmante[
     : sinCodigo(sobre)
       ? 'Cada una entró con un enlace personal que le entregó directamente quien envió el documento, sin código por mail.'
       : 'Cada una entró con un enlace personal y confirmó su identidad con un código de un solo uso enviado a su mail.';
+  const algunoPorSesion = !desdePortal(sobre) && eventos.some((ev) => ev.tipo === 'firma_registrada' && (ev.detalle as { identidad?: string } | null)?.identidad === 'sesion_portal');
+  const porPortal = algunoPorSesion ? ' Quien figura abajo con sesión del portal firmó desde su cuenta del portal de FIRMA, con su sesión iniciada con el mismo mail, sin código por mail.' : '';
   const contenido = lugar
     ? `Las hojas anteriores son el documento original, sin cambios en su contenido salvo la imagen de la firma, estampada sobre la línea de firma de la hoja ${lugar.pagina + 1}.`
     : 'Las hojas anteriores son el documento original, sin cambios en su contenido.';
   h.parrafo(
-    `Este documento fue firmado de forma electrónica por ${desdePortal(sobre) ? 'la persona que se detalla' : 'las personas que se detallan'} abajo. ${identidad} ${contenido}`,
+    `Este documento fue firmado de forma electrónica por ${desdePortal(sobre) ? 'la persona que se detalla' : 'las personas que se detallan'} abajo. ${identidad}${porPortal} ${contenido}`,
     { color: PIEDRA, despues: 10 },
   );
 
@@ -632,6 +634,7 @@ async function armarFinal(sb: SupabaseClient, sobre: Sobre, firmantes: Firmante[
   for (const f of firmantes) {
     const validacion = eventos.find((ev) => ev.firmante_id === f.id && ev.tipo === 'codigo_validado');
     const firma = eventos.find((ev) => ev.firmante_id === f.id && ev.tipo === 'firma_registrada');
+    const porSesion = (firma?.detalle as { identidad?: string } | undefined)?.identidad === 'sesion_portal';
     h.lugar(170);
     h.parrafo(f.nombre, { tam: 11, negrita: true, color: BOSQUE, despues: 2 });
 
@@ -659,7 +662,9 @@ async function armarFinal(sb: SupabaseClient, sobre: Sobre, firmantes: Firmante[
     linea('Tipo de firma', f.firma_tipo === 'escrita' ? 'Nombre escrito' : 'Firma dibujada');
     linea(
       'Identidad',
-      validacion
+      porSesion
+        ? 'Sesión iniciada en el portal de FIRMA con el mismo mail, sin código por mail'
+        : validacion
         ? `Código por mail validado el ${fechaHora(validacion.creado_en)}`
         : desdePortal(sobre)
           ? 'Sesión iniciada en el portal de FIRMA'
@@ -864,6 +869,76 @@ async function confirmarBfa(sb: SupabaseClient, sobre: Sobre, espera = 10_000): 
 async function pushAlCreador(sb: SupabaseClient, sobre: Sobre, titulo: string, cuerpo: string): Promise<void> {
   if (!sobre.creado_por || desdePortal(sobre)) return;
   await enviarPush(sb, [sobre.creado_por], { titulo, cuerpo, url: `/portal/firmas/${sobre.id}`, etiqueta: `sobre-${sobre.id}` }).catch(() => 0);
+}
+
+type Identidad = 'enlace' | 'codigo_mail' | 'sesion_portal';
+
+/**
+ * Registra la firma de un firmante que ya probó quién es (código por mail,
+ * enlace entregado en mano o sesión del portal): guarda la imagen con su hash,
+ * deja el evento con el consentimiento y, si firmaron todos, sella el PDF.
+ */
+async function registrarFirma(sb: SupabaseClient, request: Request, sobre: Sobre, f: Firmante, cuerpo: Record<string, unknown>, identidad: Identidad, actorId: string | null = null): Promise<Response> {
+  if (cuerpo.acepto !== true) return error('Tenés que aceptar para firmar.');
+  const tipo = cuerpo.tipo === 'escrita' ? 'escrita' : 'dibujada';
+  const documento = String(cuerpo.documento || '').replace(/\s+/g, ' ').trim().slice(0, 40) || null;
+  if (f.pedir_documento && (!documento || documento.replace(/\D/g, '').length < 6)) return error('Completá tu número de documento.');
+
+  const base64 = String(cuerpo.imagen || '').replace(/^data:image\/png;base64,/, '');
+  const imagen = Buffer.from(base64, 'base64');
+  if (imagen.length < 100 || imagen.length > FIRMA_MAX_BYTES) return error('No pudimos leer tu firma. Probá de nuevo.');
+  if (imagen.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') return error('La firma tiene que ser una imagen PNG.');
+  const hashFirma = sha256(imagen);
+  const rutaFirma = `${sobre.id}/firmas/${f.id}-${randomUUID()}.png`;
+  const { error: errSubir } = await sb.storage.from(BUCKET).upload(rutaFirma, imagen, { contentType: 'image/png', upsert: false });
+  if (errSubir) return error('No pudimos guardar tu firma. Probá de nuevo.', 500);
+
+  const ahora = new Date().toISOString();
+  const { data: firmado } = await sb
+    .from('firma_firmantes')
+    .update({
+      estado: 'firmado',
+      firmado_en: ahora,
+      documento,
+      firma_ruta: rutaFirma,
+      firma_tipo: tipo,
+      firma_sha256: hashFirma,
+      ip: ipDe(request),
+      user_agent: agenteDe(request),
+      otp_verificado_en: null,
+    })
+    .eq('id', f.id)
+    .in('estado', ['pendiente', 'notificado', 'visto'])
+    .select('*')
+    .maybeSingle();
+  if (!firmado) {
+    await sb.storage.from(BUCKET).remove([rutaFirma]);
+    return error('Ya registramos una respuesta tuya para este documento.', 409);
+  }
+  await evento(sb, sobre.id, f.id, actorId, 'firma_registrada', request, {
+    tipo,
+    documento,
+    firma_sha256: hashFirma,
+    original_sha256: sobre.original_sha256,
+    consentimiento: CONSENTIMIENTO,
+    identidad,
+  });
+
+  const despues = await firmantesDe(sb, sobre.id);
+  if (despues.every((x) => x.estado === 'firmado')) {
+    await sellar(sb, sobre.id);
+    await pushAlCreador(sb, sobre, 'Documento firmado', `${sobre.titulo}. Firmaron todas las personas y el documento firmado ya está en el portal.`);
+  } else {
+    const faltan = despues.filter((x) => x.estado !== 'firmado').length;
+    await pushAlCreador(sb, sobre, `Firmó ${f.nombre}`, `${sobre.titulo}. ${faltan === 1 ? 'Falta una firma' : `Faltan ${faltan} firmas`} para completarlo.`);
+  }
+  if (!despues.every((x) => x.estado === 'firmado') && sobre.secuencial && !sinCodigo(sobre)) {
+    // Le toca al grupo siguiente. Se avisa a los que todavía no recibieron nada.
+    for (const sig of enTurno(despues, true)) {
+      if (sig.estado === 'pendiente') await notificarFirmante(sb, sobre, sig, null, null);
+    }
+  }
+  return json({ ok: true });
 }
 
 /** Avisa a quien mandó el envío. Para rechazos. */
@@ -1138,6 +1213,98 @@ async function firmarRecibo(sb: SupabaseClient, request: Request, cuerpo: Record
   return json({ ok: true, sobre_id: id, codigo: s.codigo, pdf: Buffer.from(await final.arrayBuffer()).toString('base64') });
 }
 
+/* -------------------------------------------------------------------- */
+/* Firmar desde el portal                                                 */
+/* -------------------------------------------------------------------- */
+
+/**
+ * El titular firma desde el inicio del portal los envíos donde figura como
+ * firmante, sin el código por mail: su identidad la da la sesión iniciada con
+ * el mismo mail del firmante. Todo lo demás es igual que por el enlace: abre el
+ * documento (queda el evento), lo firma uno por uno con la imagen de la firma y
+ * el consentimiento, y el envío se sella con su hash y su constancia.
+ *
+ *   portal_pendientes  {}                                lo que le falta firmar
+ *   portal_ver         { firmante_id }                   PDF y hash; registra que lo abrió
+ *   portal_firmar      { firmante_id, sha256, tipo, imagen, documento?, acepto }
+ */
+async function desdeElPortal(sb: SupabaseClient, request: Request, accion: string, cuerpo: Record<string, unknown>): Promise<Response> {
+  const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const { data: u } = token ? await sb.auth.getUser(token) : { data: null };
+  if (!u?.user) return error('Sesión requerida.', 401);
+  const { data: p } = await sb.from('perfiles').select('id, email, rol, activo').eq('id', u.user.id).maybeSingle();
+  if (!p?.activo) return error('Tu cuenta no tiene acceso activo.', 403);
+  if (p.rol !== 'titular') return error('Desde el portal firma solo el titular. Usá el enlace del mail.', 403);
+  if (!(await accesoVigente(sb, p.id))) return error(SIN_ACCESO, 403);
+  // El mail de la cuenta tiene que estar confirmado: es lo que reemplaza al código.
+  const mail = String(u.user.email || '').trim().toLowerCase();
+  if (!mail || !u.user.email_confirmed_at || mail !== String(p.email || '').trim().toLowerCase()) return error('Confirmá el mail de tu cuenta para firmar desde el portal.', 403);
+
+  if (accion === 'portal_pendientes') {
+    const { data: fs } = await sb.from('firma_firmantes').select('*').ilike('email', mail).in('estado', ['pendiente', 'notificado', 'visto']);
+    const lista = (fs ?? []) as Firmante[];
+    if (!lista.length) return json({ ok: true, pendientes: [] });
+    const { data: ss } = await sb.from('firma_sobres').select('*').in('id', [...new Set(lista.map((f) => f.sobre_id))]).eq('estado', 'en_curso');
+    const pendientes = [];
+    for (const crudo of (ss ?? []) as Sobre[]) {
+      const sobre = await alDia(sb, crudo);
+      if (sobre.estado !== 'en_curso') continue;
+      const todos = await firmantesDe(sb, sobre.id);
+      for (const f of lista.filter((x) => x.sobre_id === sobre.id && x.email.toLowerCase() === mail)) {
+        if (bloqueo(sobre, f, todos)) continue;
+        pendientes.push({
+          firmante_id: f.id,
+          titulo: sobre.titulo,
+          emisor: await nombreEmisor(sb, sobre),
+          vence_en: sobre.vence_en,
+          creado_en: sobre.creado_en,
+          paginas: sobre.original_paginas,
+          pedir_documento: f.pedir_documento,
+          nombre: f.nombre,
+          otros: todos.filter((x) => x.id !== f.id).map((x) => ({ nombre: x.nombre, estado: x.estado })),
+        });
+      }
+    }
+    pendientes.sort((a, b) => a.vence_en.localeCompare(b.vence_en));
+    return json({ ok: true, pendientes });
+  }
+
+  const firmanteId = String(cuerpo.firmante_id || '');
+  if (!UUID.test(firmanteId)) return error('Firmante inválido.');
+  const { data: fila } = await sb.from('firma_firmantes').select('*').eq('id', firmanteId).maybeSingle();
+  // Mismo mensaje si no existe o si es de otra persona: no se revela nada ajeno.
+  if (!fila || String(fila.email).toLowerCase() !== mail) return error('No encontramos ese documento para firmar.', 404);
+  let f = fila as Firmante;
+  const { data: crudo } = await sb.from('firma_sobres').select('*').eq('id', f.sobre_id).maybeSingle();
+  if (!crudo) return error('No encontramos ese documento para firmar.', 404);
+  const sobre = await alDia(sb, crudo as Sobre);
+  const todos = await firmantesDe(sb, sobre.id);
+  const motivo = bloqueo(sobre, f, todos);
+  if (motivo) return error(motivo, 409);
+
+  if (accion === 'portal_ver') {
+    if (f.estado === 'pendiente' || f.estado === 'notificado') {
+      const { data: visto } = await sb
+        .from('firma_firmantes')
+        .update({ estado: 'visto', visto_en: new Date().toISOString() })
+        .eq('id', f.id)
+        .in('estado', ['pendiente', 'notificado'])
+        .select('*')
+        .maybeSingle();
+      if (visto) f = visto as Firmante;
+    }
+    await evento(sb, sobre.id, f.id, p.id, 'documento_abierto', request, { identidad: 'sesion_portal' });
+    const { data } = await sb.storage.from(BUCKET).createSignedUrl(sobre.original_ruta, 15 * 60);
+    if (!data) return error('No pudimos abrir el documento. Probá de nuevo.', 500);
+    return json({ ok: true, pdf: data.signedUrl, sha256: sobre.original_sha256, consentimiento: CONSENTIMIENTO, pedir_documento: f.pedir_documento });
+  }
+
+  // portal_firmar. Solo lo que se abrió, y solo si es el mismo archivo que se vio.
+  if (!f.visto_en) return error('Abrí el documento antes de firmarlo.');
+  if (String(cuerpo.sha256 || '') !== sobre.original_sha256) return error('El documento cambió desde que lo abriste. Abrilo de nuevo.', 409);
+  return await registrarFirma(sb, request, sobre, f, cuerpo, 'sesion_portal', p.id);
+}
+
 export async function POST(request: Request): Promise<Response> {
   const sb = clienteServicio();
   if (!sb) return error('El servidor no tiene configuradas las variables de Supabase.', 500);
@@ -1169,6 +1336,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     if (accion === 'firmar_recibo') return await firmarRecibo(sb, request, cuerpo);
+    if (accion === 'portal_pendientes' || accion === 'portal_ver' || accion === 'portal_firmar') return await desdeElPortal(sb, request, accion, cuerpo);
 
     const ctx = await contextoDe(sb, cuerpo.token);
     if (ctx instanceof Response) return ctx;
@@ -1304,66 +1472,7 @@ export async function POST(request: Request): Promise<Response> {
     /* -------------------------------------------------------------- */
     if (accion === 'firmar') {
       if (!sinCodigo(sobre) && !codigoVigente(f)) return error('Validá de nuevo el código del mail para firmar.', 403);
-      if (cuerpo.acepto !== true) return error('Tenés que aceptar para firmar.');
-      const tipo = cuerpo.tipo === 'escrita' ? 'escrita' : 'dibujada';
-      const documento = String(cuerpo.documento || '').replace(/\s+/g, ' ').trim().slice(0, 40) || null;
-      if (f.pedir_documento && (!documento || documento.replace(/\D/g, '').length < 6)) return error('Completá tu número de documento.');
-
-      const base64 = String(cuerpo.imagen || '').replace(/^data:image\/png;base64,/, '');
-      const imagen = Buffer.from(base64, 'base64');
-      if (imagen.length < 100 || imagen.length > FIRMA_MAX_BYTES) return error('No pudimos leer tu firma. Probá de nuevo.');
-      if (imagen.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') return error('La firma tiene que ser una imagen PNG.');
-      const hashFirma = sha256(imagen);
-      const rutaFirma = `${sobre.id}/firmas/${f.id}-${randomUUID()}.png`;
-      const { error: errSubir } = await sb.storage.from(BUCKET).upload(rutaFirma, imagen, { contentType: 'image/png', upsert: false });
-      if (errSubir) return error('No pudimos guardar tu firma. Probá de nuevo.', 500);
-
-      const ahora = new Date().toISOString();
-      const { data: firmado } = await sb
-        .from('firma_firmantes')
-        .update({
-          estado: 'firmado',
-          firmado_en: ahora,
-          documento,
-          firma_ruta: rutaFirma,
-          firma_tipo: tipo,
-          firma_sha256: hashFirma,
-          ip: ipDe(request),
-          user_agent: agenteDe(request),
-          otp_verificado_en: null,
-        })
-        .eq('id', f.id)
-        .in('estado', ['pendiente', 'notificado', 'visto'])
-        .select('*')
-        .maybeSingle();
-      if (!firmado) {
-        await sb.storage.from(BUCKET).remove([rutaFirma]);
-        return error('Ya registramos una respuesta tuya para este documento.', 409);
-      }
-      await evento(sb, sobre.id, f.id, null, 'firma_registrada', request, {
-        tipo,
-        documento,
-        firma_sha256: hashFirma,
-        original_sha256: sobre.original_sha256,
-        consentimiento: CONSENTIMIENTO,
-        identidad: sinCodigo(sobre) ? 'enlace' : 'codigo_mail',
-      });
-
-      const despues = await firmantesDe(sb, sobre.id);
-      if (despues.every((x) => x.estado === 'firmado')) {
-        await sellar(sb, sobre.id);
-        await pushAlCreador(sb, sobre, 'Documento firmado', `${sobre.titulo}. Firmaron todas las personas y el documento firmado ya está en el portal.`);
-      } else {
-        const faltan = despues.filter((x) => x.estado !== 'firmado').length;
-        await pushAlCreador(sb, sobre, `Firmó ${f.nombre}`, `${sobre.titulo}. ${faltan === 1 ? 'Falta una firma' : `Faltan ${faltan} firmas`} para completarlo.`);
-      }
-      if (!despues.every((x) => x.estado === 'firmado') && sobre.secuencial && !sinCodigo(sobre)) {
-        // Le toca al grupo siguiente. Se avisa a los que todavía no recibieron nada.
-        for (const sig of enTurno(despues, true)) {
-          if (sig.estado === 'pendiente') await notificarFirmante(sb, sobre, sig, null, null);
-        }
-      }
-      return json({ ok: true });
+      return await registrarFirma(sb, request, sobre, f, cuerpo, sinCodigo(sobre) ? 'enlace' : 'codigo_mail');
     }
 
     /* -------------------------------------------------------------- */
