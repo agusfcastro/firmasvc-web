@@ -106,35 +106,57 @@ export const OnboardingsDia: React.FC<{ orgId?: string }> = ({ orgId }) => {
   const delDia = useMemo(() => (visibles ?? []).filter((f) => f.fecha_onboarding && diaDe(f.fecha_onboarding) === dia), [visibles, dia]);
 
   // Enlace de firma de cada cliente del día con el contrato en firma. No se guarda: lo calcula el servidor.
-  const clavesDia = delDia.map((f) => f.id).join(',');
+  // Se vuelve a pedir al volver a la pestaña o a la ventana, así un contrato anulado y vuelto a mandar
+  // desde la ficha (u otra pestaña) muestra el enlace nuevo sin recargar, y el viejo deja de copiarse.
+  const clavesDia = delDia.map((f) => `${f.id}:${f.email ?? ''}:${f.estado_firma ?? ''}`).join(',');
+  const [refresco, setRefresco] = useState(0);
   useEffect(() => {
-    if (!supabase || !delDia.length) return;
+    const volver = () => {
+      if (document.visibilityState === 'visible') setRefresco((n) => n + 1);
+    };
+    window.addEventListener('focus', volver);
+    document.addEventListener('visibilitychange', volver);
+    return () => {
+      window.removeEventListener('focus', volver);
+      document.removeEventListener('visibilitychange', volver);
+    };
+  }, []);
+  useEffect(() => {
+    if (!supabase) return;
+    if (!delDia.length) {
+      setEnlaces({});
+      return;
+    }
     let vivo = true;
     const sb = supabase;
     void (async () => {
       const { data: contratos } = await sb.from('crm_contratos_firma').select('cliente_id, sobre_id').in('cliente_id', delDia.map((f) => f.id)).not('sobre_id', 'is', null);
       const lista = (contratos ?? []) as { cliente_id: string; sobre_id: string }[];
-      if (!lista.length) return;
-      const { data: sobres } = await sb.from('firma_sobres').select('id, estado').in('id', lista.map((c) => c.sobre_id));
+      const { data: sobres } = lista.length ? await sb.from('firma_sobres').select('id, estado').in('id', lista.map((c) => c.sobre_id)) : { data: [] };
       const enCurso = new Set(((sobres ?? []) as { id: string; estado: string }[]).filter((s) => s.estado === 'en_curso').map((s) => s.id));
       const nuevos: Record<string, string> = {};
       await Promise.all(
         lista
           .filter((c) => enCurso.has(c.sobre_id))
           .map(async (c) => {
-            const r = await llamarSobres<{ enlaces: { email: string; url: string }[] }>({ accion: 'enlaces', sobre_id: c.sobre_id });
+            const r = await llamarSobres<{ enlaces: { email: string; url: string; pedir_documento?: boolean }[] }>({ accion: 'enlaces', sobre_id: c.sobre_id });
             if (!r.ok) return;
             const mail = (delDia.find((f) => f.id === c.cliente_id)?.email ?? '').trim().toLowerCase();
-            const propio = r.datos.enlaces.find((x) => x.email.toLowerCase() === mail);
+            // Por mail; si el mail se corrigió solo en el envío, el del cliente es el único que pide documento
+            // (quien firma por la empresa no lo pide). Nunca se toma otro: sería el enlace de la empresa.
+            const propio =
+              r.datos.enlaces.find((x) => x.email.toLowerCase() === mail) ??
+              (r.datos.enlaces.filter((x) => x.pedir_documento).length === 1 ? r.datos.enlaces.find((x) => x.pedir_documento) : undefined);
             if (propio) nuevos[c.cliente_id] = propio.url;
           }),
       );
-      if (vivo) setEnlaces((e) => ({ ...e, ...nuevos }));
+      // Se reemplaza entero: el enlace de un envío anulado no queda colgado.
+      if (vivo) setEnlaces(nuevos);
     })();
     return () => {
       vivo = false;
     };
-  }, [clavesDia]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [clavesDia, refresco]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nombreDe = (id: string | null | undefined) => (id ? equipo.find((m) => m.id === id)?.nombre ?? null : null);
 
