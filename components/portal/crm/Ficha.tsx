@@ -658,6 +658,7 @@ export const Ficha: React.FC<{ id: string; esAdmin: boolean; puedeGestionar: boo
               {cliente.estado_firma !== 'Baja' && (
                 <ContratoFirma
                   clienteId={id}
+                  nombre={cliente.nombre}
                   soloLectura={soloLectura}
                   recienCreado={new URLSearchParams(window.location.search).has('armando')}
                   etiqueta={etiquetaOscura}

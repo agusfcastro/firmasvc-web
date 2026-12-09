@@ -525,6 +525,24 @@ export const DATOS: Record<string, Fila[]> = {
   equipo_miembros: [...equipo, { id: 'se-delta', nombre: 'Carla Méndez', rol_comercial: 'setter', organizacion_id: 'org-delta', activo: true, email: null, usuario_id: null, cargo: null, creado_en: iso(hoy - 90 * DIA) }],
   crm_servicios: servicios.map((s, i) => ({ id: `sv-${i}`, organizacion_id: ORG, clave: s.clave, nombre: s.nombre, duracion_meses: s.duracion_meses, activo: true, moneda: 'USD' })),
   crm_clientes: clientes,
+  // Contrato armado con el modelo, listo para editar (?contrato=borrador lo muestra con cambios sin publicar).
+  crm_contratos_firma: [
+    {
+      cliente_id: 'cli-04',
+      organizacion_id: ORG,
+      estado: 'listo',
+      pdf_paginas: 3,
+      avisos: [],
+      error: null,
+      sobre_id: null,
+      generado_en: iso(hoy - 3 * 3600_000),
+      word_ruta: 'crm/cli-04/contrato.docx',
+      ...(typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('contrato') === 'borrador'
+        ? { borrador_ruta: 'crm/cli-04/contrato-borrador.docx', borrador_en: iso(hoy - 20 * 60_000) }
+        : { borrador_ruta: null, borrador_en: null }),
+      editado_en: null,
+    },
+  ],
   crm_clientes_resumen: resumen,
   crm_pagos: pagos,
   crm_reuniones: reuniones,

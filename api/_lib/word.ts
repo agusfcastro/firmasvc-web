@@ -281,6 +281,26 @@ const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingm
  * Sube el Word como documento de Google, lo exporta a PDF y lo borra.
  * Drive respeta márgenes, tipografías comunes, tablas, encabezados y pies.
  */
+/**
+ * Las variables {{...}} que siguen escritas en un Word ya completado, por
+ * ejemplo porque faltaba el dato o porque alguien las escribió al editarlo.
+ * Mira el texto de cada párrafo, así encuentra las que Word parte entre tramos.
+ */
+export function marcasSinCompletar(docx: Uint8Array): string[] {
+  const zip = unzipSync(docx);
+  if (!zip['word/document.xml']) throw new Error('El documento no es un Word válido (.docx).');
+  const quedan = new Set<string>();
+  for (const nombre of Object.keys(zip)) {
+    if (!/^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(nombre)) continue;
+    const parrafos = strFromU8(zip[nombre]).match(/<w:p[\s>][\s\S]*?<\/w:p>/g) ?? [];
+    for (const p of parrafos) {
+      const texto = (p.match(/<w:t(?:\s[^>]*)?>[^<]*<\/w:t>/g) ?? []).map((t) => t.replace(/<[^>]+>/g, '')).join('');
+      for (const m of texto.matchAll(/\{\{\s*([A-Za-z0-9_ÁÉÍÓÚÑáéíóúñ]+)\s*\}\}/g)) quedan.add(m[1].toUpperCase());
+    }
+  }
+  return [...quedan];
+}
+
 export async function wordAPdf(docx: Uint8Array, nombre: string): Promise<Uint8Array> {
   const token = await tokenDrive();
   const limite = `firma${Date.now()}`;

@@ -522,7 +522,7 @@ export const VisorComentarios: React.FC<{
           {edicion ? (
             <>
               <p className="flex-1 min-w-[220px] leading-[1.45] text-tinta">
-                <strong>Estás editando.</strong> {sucio ? 'Hay cambios sin guardar.' : edicion.visto ? 'Borrador guardado.' : 'Todavía no cambiaste nada.'} El cliente no ve nada hasta que publiques.
+                <strong>Estás editando.</strong> {sucio ? 'Hay cambios sin guardar.' : edicion.visto ? 'Borrador guardado.' : 'Todavía no cambiaste nada.'} El cliente no ve nada hasta que publiques. Con + sumás un párrafo debajo y con el tacho lo borrás.
                 {fijos > 0 && <span className="text-piedra"> {fijos === 1 ? 'Hay un párrafo' : `Hay ${fijos} párrafos`} en gris que no se {fijos === 1 ? 'puede' : 'pueden'} editar acá.</span>}
               </p>
               <button type="button" onClick={() => void guardar()} disabled={!sucio || ocupadoDoc !== ''} className={`${botonBarra} border border-tinta text-tinta`}>
