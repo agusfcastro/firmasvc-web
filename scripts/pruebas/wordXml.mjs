@@ -5,7 +5,7 @@
  *   node scripts/pruebas/wordXml.mjs
  */
 import assert from 'node:assert/strict';
-import { TAB, armarDocumento, editarParrafo, leerDocumento, parrafoBorrado, parrafoNuevo } from '../../components/portal/editor/wordXml.ts';
+import { TAB, armarDocumento, editarParrafo, formatearParrafo, leerDocumento, parrafoBorrado, parrafoNuevo } from '../../components/portal/editor/wordXml.ts';
 
 const NEGRITA = '<w:r><w:rPr><w:b/></w:rPr><w:t>EL LOCADOR</w:t></w:r>';
 const P1 =
@@ -114,6 +114,22 @@ prueba('un párrafo con otro adentro queda como uno solo y no se edita', () => {
 prueba('no parte un emoji al comparar', () => {
   const p = '<w:p><w:r><w:t>Hola 😀 chau</w:t></w:r></w:p>';
   assert.equal(leerDocumento(editarParrafo(p, 'Hola 😁 chau')).parrafos[0].texto, 'Hola 😁 chau');
+});
+
+prueba('pone negrita en un pedazo y respeta el orden de w:rPr', () => {
+  const p = '<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr><w:t>Hola mundo</w:t></w:r></w:p>';
+  const f = formatearParrafo(p, [{ desde: 5, hasta: 10, estilo: 'b', valor: true }]);
+  assert.equal(leerDocumento(f).parrafos[0].texto, 'Hola mundo');
+  assert.match(f, /<w:t xml:space="preserve">Hola <\/w:t>/);
+  assert.match(f, /<w:rFonts w:ascii="Arial"\/><w:b\/><w:sz w:val="22"\/><\/w:rPr><w:t xml:space="preserve">mundo<\/w:t>/);
+});
+
+prueba('saca la negrita de forma explícita y subraya con tabulación en el medio', () => {
+  const p = '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Firma:</w:t><w:tab/><w:t>Aclaración</w:t></w:r></w:p>';
+  const f = formatearParrafo(p, [{ desde: 0, hasta: 17, estilo: 'b', valor: false }, { desde: 0, hasta: 6, estilo: 'u', valor: true }]);
+  assert.equal(leerDocumento(f).parrafos[0].texto, `Firma:${TAB}Aclaración`);
+  assert.match(f, /<w:b w:val="0"\/><w:u w:val="single"\/><\/w:rPr><w:t xml:space="preserve">Firma:/);
+  assert.doesNotMatch(f, /<w:b\/>/);
 });
 
 console.log(`\n${hechas} pruebas pasaron.`);

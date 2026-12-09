@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Eye, Pencil, RefreshCw, RotateCcw, Send, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Eye, Pencil, PencilLine, RefreshCw, RotateCcw, Send, Trash2, X } from 'lucide-react';
 import { supabase } from '../supabase';
 import { Enlace, Etiqueta } from '../ui';
 import { BotonCopiar } from './firma';
@@ -7,6 +7,9 @@ import { ESTADO_FIRMANTE, ESTADO_SOBRE, fechaHora } from '../../firma/comun';
 import { COLUMNAS_FIRMANTE, descargarSobre, llamarSobres, type Firmante, type Sobre } from '../firmas/api';
 import { claseBotonHero } from '../../Button';
 import { Ventana } from '../ventana';
+import { confirmar } from '../confirmar';
+
+const EditorContrato = lazy(() => import('./EditorContrato').then((m) => ({ default: m.EditorContrato })));
 
 const Visor = lazy(() => import('../../firma/Visor').then((m) => ({ default: m.Visor })));
 
@@ -16,6 +19,10 @@ const Visor = lazy(() => import('../../firma/Visor').then((m) => ({ default: m.V
  * una vista previa en PDF y desde acá se manda a firmar. Firman a la vez el
  * cliente y la empresa. Al mandarlo, el cliente pasa solo a En firma y, al
  * completarse, a Firmado.
+ *
+ * Antes de mandarlo se puede editar como los Word de los asuntos: Editar
+ * abre el Word, Guardar borrador lo deja guardado y Publicar lo vuelve el
+ * contrato y rehace el PDF (EditorContrato, migración 0086).
  */
 
 type EstadoContrato = 'generando' | 'listo' | 'faltan_datos' | 'error' | 'sin_modelo';
@@ -28,6 +35,11 @@ interface Contrato {
   error: string | null;
   sobre_id: string | null;
   generado_en: string;
+  /** Sin la migración 0086 no vienen. */
+  word_ruta?: string | null;
+  borrador_ruta?: string | null;
+  borrador_en?: string | null;
+  editado_en?: string | null;
 }
 
 /** Fecha para cerrar una oración: «a. m.» ya trae su punto. */
@@ -48,11 +60,14 @@ const claseSecundario = 'inline-flex items-center gap-1.5 text-sm font-medium te
 
 export const ContratoFirma: React.FC<{
   clienteId: string;
+  nombre: string;
   soloLectura: boolean;
+  /** Edita el texto del contrato: solo FIRMA. */
+  editaContrato?: boolean;
   recienCreado?: boolean;
   etiqueta: (t: string) => React.ReactNode;
   alCambiar?: () => void;
-}> = ({ clienteId, soloLectura, recienCreado = false, etiqueta, alCambiar }) => {
+}> = ({ clienteId, nombre, soloLectura, editaContrato = false, recienCreado = false, etiqueta, alCambiar }) => {
   const [c, setC] = useState<Contrato | null | undefined>(undefined);
   const [sobre, setSobre] = useState<Sobre | null>(null);
   const [firmantes, setFirmantes] = useState<Firmante[]>([]);
@@ -67,6 +82,7 @@ export const ContratoFirma: React.FC<{
   const [otros, setOtros] = useState<Sobre[]>([]);
   const [editando, setEditando] = useState<string | null>(null);
   const [nuevoEmail, setNuevoEmail] = useState('');
+  const [editandoContrato, setEditandoContrato] = useState(false);
 
   // El estado de la firma del cliente sigue al envío (migración 0044): cuando el
   // envío cambia, la ficha se recarga para mostrar En firma, Firmado o Pendiente.
@@ -79,7 +95,7 @@ export const ContratoFirma: React.FC<{
   const cargar = useCallback(async () => {
     if (!supabase) return;
     const [{ data }, { data: vinculados }] = await Promise.all([
-      supabase.from('crm_contratos_firma').select('cliente_id, estado, pdf_paginas, avisos, error, sobre_id, generado_en').eq('cliente_id', clienteId).maybeSingle(),
+      supabase.from('crm_contratos_firma').select('*').eq('cliente_id', clienteId).maybeSingle(),
       // Envíos atados a este cliente desde Firma electrónica › Nuevo envío.
       supabase.from('firma_sobres').select('*').eq('crm_cliente_id', clienteId).order('creado_en', { ascending: false }).limit(10),
     ]);
@@ -125,6 +141,15 @@ export const ContratoFirma: React.FC<{
   const completado = sobre?.estado === 'completado';
 
   async function generar() {
+    if (
+      (c?.editado_en || c?.borrador_ruta) &&
+      !(await confirmar({
+        titulo: '¿Generar el contrato de nuevo desde el modelo?',
+        detalle: 'Se pierden los cambios que se hicieron a mano en el contrato, publicados o sin publicar.',
+        accion: 'Generar de nuevo',
+      }))
+    )
+      return;
     setOcupado('generar');
     setFalla(null);
     setOk(null);
@@ -163,6 +188,38 @@ export const ContratoFirma: React.FC<{
     setOcupado(null);
     if (!r.ok) return setFalla(r.error ?? 'No se pudo descargar el PDF.');
     window.location.href = r.datos.url;
+  }
+
+  async function publicarBorrador() {
+    if (!(await confirmar({ titulo: '¿Publicar los cambios guardados?', detalle: 'El contrato que se manda a firmar pasa a ser el borrador. Rehacemos el PDF, tarda unos segundos.', accion: 'Publicar', peligro: false }))) return;
+    setOcupado('publicar');
+    setFalla(null);
+    setOk(null);
+    const r = await llamarSobres<{ estado: string; avisos: string[] }>({ accion: 'crm_publicar', cliente_id: clienteId });
+    setOcupado(null);
+    if (!r.ok) return setFalla(r.error ?? 'No se pudo publicar.');
+    publicado(r.datos.estado);
+  }
+
+  async function descartarBorrador() {
+    if (!(await confirmar({ titulo: '¿Descartar los cambios sin publicar?', detalle: 'El contrato queda como estaba. No se puede deshacer.', accion: 'Descartar' }))) return;
+    setOcupado('descartar');
+    setFalla(null);
+    setOk(null);
+    const r = await llamarSobres({ accion: 'crm_descartar', cliente_id: clienteId });
+    setOcupado(null);
+    if (!r.ok) return setFalla(r.error ?? 'No se pudo descartar.');
+    await cargar();
+  }
+
+  /** Después de publicar, si está listo, se ofrece mandarlo a firmar ahí mismo. */
+  function publicado(estado: string) {
+    setEditandoContrato(false);
+    if (estado === 'listo') {
+      setOk('Cambios publicados. Revisá el PDF si querés y mandalo a firmar.');
+      setConfirmando(true);
+    } else setFalla('Cambios publicados, pero quedaron datos sin completar. Corregilos antes de mandarlo a firmar.');
+    void cargar();
   }
 
   async function recordar(f: Firmante) {
@@ -214,7 +271,14 @@ export const ContratoFirma: React.FC<{
   else if (c.estado === 'error') texto = `No se pudo armar el contrato. ${c.error ?? ''}`;
   else if (c.estado === 'faltan_datos') texto = 'Faltan datos en la ficha. Completalos y volvé a generarlo antes de mandarlo a firmar.';
   else if (c.estado === 'generando') texto = 'El armado anterior se cortó. Volvé a generarlo.';
-  else texto = `Listo para revisar${c.pdf_paginas ? `, ${c.pdf_paginas} ${c.pdf_paginas === 1 ? 'hoja' : 'hojas'}` : ''}. Cuando esté bien, mandalo a firmar.`;
+  else texto = `Listo para revisar${c.pdf_paginas ? `, ${c.pdf_paginas} ${c.pdf_paginas === 1 ? 'hoja' : 'hojas'}` : ''}${c.editado_en ? `, editado a mano el ${fecha(c.editado_en)}` : ''}. Cuando esté bien, mandalo a firmar.`;
+
+  // Se edita antes de mandarlo: con el contrato armado y sin envío en curso, firmado ni cerrado.
+  // El texto del contrato lo edita solo FIRMA.
+  const abierto = !soloLectura && !generando && !enCurso && !completado && !cerrado && (c?.estado === 'listo' || c?.estado === 'faltan_datos');
+  const editable = abierto && editaContrato;
+  // Un borrador sin publicar frena el envío para cualquiera, pueda editarlo o no.
+  const conBorrador = abierto && Boolean(c?.borrador_ruta);
 
   return (
     <div className="flex flex-col gap-4">
@@ -312,6 +376,29 @@ export const ContratoFirma: React.FC<{
         </ul>
       )}
 
+      {conBorrador && (
+        <div className="bg-marfil/8 p-4 flex flex-col gap-3">
+          <p className="text-sm">
+            <strong>Hay cambios sin publicar</strong>, guardados el {fecha(c!.borrador_en ?? null)}. {editable
+              ? 'Para mandarlo a firmar, publicalos o descartalos.'
+              : 'Para mandarlo a firmar, los tiene que publicar o descartar FIRMA.'}
+          </p>
+          {editable && (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <button type="button" className={claseBoton} disabled={ocupado !== null} onClick={() => setEditandoContrato(true)}>
+                <PencilLine size={15} aria-hidden="true" /> Seguir editando
+              </button>
+              <button type="button" className={claseSecundario} disabled={ocupado !== null} onClick={() => void publicarBorrador()}>
+                <Send size={15} aria-hidden="true" /> {ocupado === 'publicar' ? 'Publicando…' : 'Publicar'}
+              </button>
+              <button type="button" className={claseSecundario} disabled={ocupado !== null} onClick={() => void descartarBorrador()}>
+                <Trash2 size={15} aria-hidden="true" /> {ocupado === 'descartar' ? 'Descartando…' : 'Descartar'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {falla && <p className="text-sm text-peligro-claro">{falla}</p>}
       {ok && <p className="text-sm text-bosque-claro">{ok}</p>}
 
@@ -357,11 +444,17 @@ export const ContratoFirma: React.FC<{
             !enCurso &&
             !generando &&
             c?.estado === 'listo' &&
-            !cerrado && (
+            !cerrado &&
+            !conBorrador && (
               <button type="button" className={claseBoton} onClick={() => setConfirmando(true)}>
                 <Send size={15} aria-hidden="true" /> Mandar a firmar
               </button>
             )
+          )}
+          {editable && !conBorrador && (
+            <button type="button" className={c?.estado === 'listo' ? claseSecundario : claseBoton} onClick={() => setEditandoContrato(true)}>
+              <PencilLine size={15} aria-hidden="true" /> Editar
+            </button>
           )}
           {!generando && (c?.estado === 'listo' || c?.estado === 'faltan_datos' || sobre) && (
             <button type="button" className={claseSecundario} disabled={ocupado === 'ver'} onClick={() => void verPdf()}>
@@ -412,6 +505,21 @@ export const ContratoFirma: React.FC<{
             })}
           </ul>
         </div>
+      )}
+
+      {editandoContrato && (
+        <Suspense fallback={null}>
+          <EditorContrato
+            clienteId={clienteId}
+            nombre={nombre}
+            alCerrar={() => {
+              setEditandoContrato(false);
+              void cargar();
+            }}
+            alCambiar={() => void cargar()}
+            alPublicar={publicado}
+          />
+        </Suspense>
       )}
 
       {vista && (

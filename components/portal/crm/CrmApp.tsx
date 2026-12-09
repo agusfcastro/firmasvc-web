@@ -139,7 +139,7 @@ export const CrmApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | nul
       ) : sub === 'casos' ? (
         <Casos orgId={orgId} orgNombre={orgActual?.nombre ?? ''} puedeGestionar={puedeGestionar} selector={selector} cambiarOrg={esAdmin ? setOrgId : undefined} />
       ) : sub ? (
-        <Ficha id={sub} esAdmin={esAdmin} puedeGestionar={puedeGestionar} verCasos={verCasos} orgNombre={orgActual?.nombre ?? ''} cobranza={cobranza} />
+        <Ficha id={sub} esAdmin={esAdmin} puedeGestionar={puedeGestionar} editaContrato={esAdmin} verCasos={verCasos} orgNombre={orgActual?.nombre ?? ''} cobranza={cobranza} />
       ) : (
         <Listado orgId={orgId} orgNombre={orgActual?.nombre ?? ''} selector={selector} cobranza={cobranza} interruptor={interruptor} verCasos={verCasos} />
       )}

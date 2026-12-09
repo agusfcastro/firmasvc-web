@@ -24,6 +24,12 @@
  *   crm_vista   { cliente_id }             completa el modelo del servicio y deja el PDF de vista previa
  *   crm_pdf     { cliente_id, descargar? }  enlace corto al PDF, el firmado si ya está. Con descargar, baja el archivo
  *   crm_enviar  { cliente_id, mensaje?, entrega? }  lo manda a firmar al cliente y a la empresa a la vez
+ *   crm_word    { cliente_id }             enlace corto al Word del contrato para editarlo: el borrador si hay, si no el publicado
+ *   crm_borrador { cliente_id, word, visto?, pisar? }  guarda el Word editado (base64) como borrador. Con visto
+ *               distinto del borrador guardado responde 409 BORRADOR_CAMBIADO, salvo con pisar
+ *   crm_publicar { cliente_id, word? }      el Word editado (o el borrador) pasa a ser el contrato y se rehace el PDF
+ *   crm_descartar { cliente_id }           tira el borrador
+ *   El Word completado queda en crm/<cliente>/contrato.docx y el borrador al lado (migración 0086).
  *
  * entrega es mail (por defecto) o enlace. Por enlace no salen invitaciones:
  * quien envía copia el enlace de cada firmante y se firma sin código por mail.
@@ -35,7 +41,7 @@ import { SIN_ACCESO, SIN_CLIENTE_USUARIO, accesoVigente, clienteDelUsuario, gent
 import { enviarMail, mailDisponible, plantillaMail } from '../_lib/mail.js';
 import { PDFDocument } from 'pdf-lib';
 import { OPCIONALES, valoresDelContrato, valoresPropios, type ClienteContrato, type DefinicionVariable, type PagoContrato } from '../_lib/variables.js';
-import { completarWord, wordAPdf } from '../_lib/word.js';
+import { completarWord, marcasSinCompletar, wordAPdf } from '../_lib/word.js';
 
 /* ==================================================================== */
 /* BLOQUE COMÚN. Es idéntico en api/firma/sobres.ts y api/firma/firmar.ts */
@@ -438,7 +444,17 @@ interface ContratoCrm {
   pdf_ruta: string | null;
   sobre_id: string | null;
   avisos: string[];
+  /** El Word completado que se edita en la ficha, el borrador y quién lo tocó. Sin la migración 0086 no vienen. */
+  word_ruta?: string | null;
+  borrador_ruta?: string | null;
+  borrador_en?: string | null;
 }
+
+const MIME_WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const rutaWord = (clienteId: string) => `crm/${clienteId}/contrato.docx`;
+const rutaBorradorWord = (clienteId: string) => `crm/${clienteId}/contrato-borrador.docx`;
+// El pedido entra entero a la función (4,5 MB): el Word en base64 ocupa un tercio más.
+const MAX_WORD = 3 * 1024 * 1024;
 
 /** Cliente del CRM al que esta persona tiene acceso, o el motivo del rechazo. */
 async function clienteCrm(sb: SupabaseClient, q: Quien, valor: unknown): Promise<ClienteCrm | Response> {
@@ -478,8 +494,16 @@ async function crmVista(sb: SupabaseClient, q: Quien, cuerpo: Record<string, unk
       generado_en: new Date().toISOString(),
       sobre_id: null,
       error: null,
+      // Generar de nuevo arranca del modelo: la edición a mano y el borrador se pierden.
+      word_ruta: null,
+      borrador_ruta: null,
+      borrador_en: null,
+      borrador_por: null,
+      editado_en: null,
+      editado_por: null,
       ...cambios,
     });
+  if (previo?.borrador_ruta) await sb.storage.from(BUCKET).remove([previo.borrador_ruta]);
 
   // Modelo del servicio. El de pago total, si la venta es PIF y lo tiene.
   const { data: servicio } = cliente.servicio
@@ -526,19 +550,138 @@ async function crmVista(sb: SupabaseClient, q: Quien, cuerpo: Record<string, unk
     for (const v of word.sinCerrar) avisos.push(`El tramo {{#${v}}}…{{/${v}}} no abre y cierra en el mismo párrafo. Su marca quedó tal cual.`);
     if (word.usadas.length === 0 && word.condicionales.length === 0) avisos.push('El modelo no tiene variables {{...}}. Salió igual al original.');
 
+    // El Word completado queda guardado para poder editarlo desde la ficha.
+    const { error: errWord } = await sb.storage.from(BUCKET).upload(rutaWord(cliente.id), word.bytes, { contentType: MIME_WORD, upsert: true });
+    if (errWord) throw new Error(`No se pudo guardar el Word. ${errWord.message}`);
+
     const pdf = await wordAPdf(word.bytes, `${cliente.codigo ?? cliente.id} ${cliente.nombre}`);
     const ruta = `crm/${cliente.id}/contrato.pdf`;
     const { error: errSubir } = await sb.storage.from(BUCKET).upload(ruta, pdf, { contentType: 'application/pdf', upsert: true });
     if (errSubir) throw new Error(`No se pudo guardar el PDF. ${errSubir.message}`);
     const paginas = (await PDFDocument.load(pdf, { updateMetadata: false })).getPageCount();
     const estado = vacias.length ? 'faltan_datos' : 'listo';
-    await guardar({ estado, documento_id: doc.id, pdf_ruta: ruta, pdf_paginas: paginas, avisos });
+    await guardar({ estado, documento_id: doc.id, pdf_ruta: ruta, pdf_paginas: paginas, avisos, word_ruta: rutaWord(cliente.id) });
     return json({ ok: true, estado, avisos });
   } catch (e) {
     const motivo = ((e as Error).message || 'Error al armar el contrato.').slice(0, 300);
     await guardar({ estado: 'error', documento_id: doc.id, pdf_ruta: null, error: motivo, avisos: [] });
     return error(motivo, 500);
   }
+}
+
+/* ---------------------------------------------------------------------- */
+/* Edición del contrato en la ficha, como los Word de los asuntos. Se      */
+/* edita el Word completado; el borrador no lo ve nadie más que el equipo  */
+/* y al publicar se rehace el PDF que se manda a firmar.                    */
+/* ---------------------------------------------------------------------- */
+
+/** El contrato del cliente si se puede editar, o el motivo por el que no. */
+async function contratoEditable(sb: SupabaseClient, q: Quien, valor: unknown): Promise<{ cliente: ClienteCrm; c: ContratoCrm } | Response> {
+  // El texto del contrato lo cambia solo FIRMA.
+  if (q.rol !== 'admin') return error('El contrato lo edita solo FIRMA.', 403);
+  const cliente = await clienteCrm(sb, q, valor);
+  if (cliente instanceof Response) return cliente;
+  if (cliente.estado_firma === 'Firmado') return error('El contrato ya está firmado.', 409);
+  const { data: c } = await sb.from('crm_contratos_firma').select('*').eq('cliente_id', cliente.id).maybeSingle<ContratoCrm>();
+  if (!c) return error('Todavía no se generó el contrato.', 404);
+  if (await envioVigente(sb, c.sobre_id)) return error('El contrato ya se mandó a firmar. Anulá el envío para editarlo.', 409);
+  if (c.estado !== 'listo' && c.estado !== 'faltan_datos') return error('Generá el contrato antes de editarlo.', 409);
+  if (!c.word_ruta) return error('Este contrato se armó antes de que se pudiera editar. Generalo de nuevo y después editalo.', 409);
+  return { cliente, c };
+}
+
+/** El Word que manda el navegador, en base64. */
+function wordDelPedido(valor: unknown): Uint8Array | Response {
+  const texto = typeof valor === 'string' ? valor : '';
+  if (!texto) return error('Falta el documento.');
+  if (texto.length > Math.ceil((MAX_WORD * 4) / 3) + 4) return error('El documento pesa más de 3 MB. Bajalo, achicalo en Word y generalo de nuevo.', 413);
+  const bytes = new Uint8Array(Buffer.from(texto, 'base64'));
+  // Un .docx es un zip: arranca con PK.
+  if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) return error('El documento no es un Word válido.');
+  return bytes;
+}
+
+async function crmWord(sb: SupabaseClient, q: Quien, cuerpo: Record<string, unknown>): Promise<Response> {
+  const r = await contratoEditable(sb, q, cuerpo.cliente_id);
+  if (r instanceof Response) return r;
+  const ruta = r.c.borrador_ruta || (r.c.word_ruta as string);
+  const { data, error: e } = await sb.storage.from(BUCKET).createSignedUrl(ruta, 10 * 60);
+  if (e || !data) return error('No se pudo abrir el Word del contrato.', 500);
+  return json({ ok: true, url: data.signedUrl, borrador: Boolean(r.c.borrador_ruta), borrador_en: r.c.borrador_en ?? null });
+}
+
+async function crmBorrador(sb: SupabaseClient, q: Quien, cuerpo: Record<string, unknown>): Promise<Response> {
+  const r = await contratoEditable(sb, q, cuerpo.cliente_id);
+  if (r instanceof Response) return r;
+  const bytes = wordDelPedido(cuerpo.word);
+  if (bytes instanceof Response) return bytes;
+  // Otra persona guardó mientras se editaba: no se pisa sin preguntar.
+  const visto = cuerpo.visto ? String(cuerpo.visto) : null;
+  const guardado = r.c.borrador_en ?? null;
+  const mismo = guardado === visto || (guardado !== null && visto !== null && Date.parse(guardado) === Date.parse(visto));
+  if (cuerpo.pisar !== true && !mismo)
+    return json({ error: 'Otra persona guardó cambios en este contrato.', codigo: 'BORRADOR_CAMBIADO' }, 409);
+  const ruta = rutaBorradorWord(r.cliente.id);
+  const { error: errSubir } = await sb.storage.from(BUCKET).upload(ruta, bytes, { contentType: MIME_WORD, upsert: true });
+  if (errSubir) return error(`No se pudo guardar el borrador. ${errSubir.message}`, 500);
+  const ahora = new Date().toISOString();
+  const { error: e } = await sb.from('crm_contratos_firma').update({ borrador_ruta: ruta, borrador_en: ahora, borrador_por: q.id }).eq('cliente_id', r.cliente.id);
+  if (e) return error(`No se pudo guardar el borrador. ${e.message}`, 500);
+  return json({ ok: true, borrador_en: ahora });
+}
+
+async function crmPublicar(sb: SupabaseClient, q: Quien, cuerpo: Record<string, unknown>): Promise<Response> {
+  const r = await contratoEditable(sb, q, cuerpo.cliente_id);
+  if (r instanceof Response) return r;
+  const { cliente, c } = r;
+  let bytes: Uint8Array;
+  if (cuerpo.word) {
+    const leido = wordDelPedido(cuerpo.word);
+    if (leido instanceof Response) return leido;
+    bytes = leido;
+  } else {
+    if (!c.borrador_ruta) return error('No hay cambios para publicar.');
+    const { data, error: e } = await sb.storage.from(BUCKET).download(c.borrador_ruta);
+    if (e || !data) return error('No se pudo leer el borrador.', 500);
+    bytes = new Uint8Array(await data.arrayBuffer());
+  }
+
+  // Lo que quedó con llaves sin completar frena el envío, igual que al generarlo.
+  let pendientes: string[];
+  try {
+    pendientes = marcasSinCompletar(bytes);
+  } catch {
+    return error('El documento no es un Word válido.');
+  }
+  const pdf = await wordAPdf(bytes, `${cliente.codigo ?? cliente.id} ${cliente.nombre}`);
+  const paginas = (await PDFDocument.load(pdf, { updateMetadata: false })).getPageCount();
+  const rutaPdf = `crm/${cliente.id}/contrato.pdf`;
+  const [{ error: errWord }, { error: errPdf }] = await Promise.all([
+    sb.storage.from(BUCKET).upload(rutaWord(cliente.id), bytes, { contentType: MIME_WORD, upsert: true }),
+    sb.storage.from(BUCKET).upload(rutaPdf, pdf, { contentType: 'application/pdf', upsert: true }),
+  ]);
+  if (errWord || errPdf) return error(`No se pudo guardar el contrato. ${(errWord ?? errPdf)?.message ?? ''}`.trim(), 500);
+
+  const avisos = pendientes.map((v) => `Quedó {{${v}}} sin completar. Escribilo en el contrato o completalo en la ficha y generalo de nuevo.`);
+  const estado = pendientes.length ? 'faltan_datos' : 'listo';
+  const ahora = new Date().toISOString();
+  const { error: e } = await sb
+    .from('crm_contratos_firma')
+    .update({ estado, pdf_ruta: rutaPdf, pdf_paginas: paginas, avisos, word_ruta: rutaWord(cliente.id), borrador_ruta: null, borrador_en: null, borrador_por: null, editado_en: ahora, editado_por: q.id })
+    .eq('cliente_id', cliente.id);
+  if (e) return error(`No se pudo publicar. ${e.message}`, 500);
+  if (c.borrador_ruta) await sb.storage.from(BUCKET).remove([c.borrador_ruta]);
+  return json({ ok: true, estado, avisos, paginas });
+}
+
+async function crmDescartar(sb: SupabaseClient, q: Quien, cuerpo: Record<string, unknown>): Promise<Response> {
+  const r = await contratoEditable(sb, q, cuerpo.cliente_id);
+  if (r instanceof Response) return r;
+  if (!r.c.borrador_ruta) return json({ ok: true });
+  const { error: e } = await sb.from('crm_contratos_firma').update({ borrador_ruta: null, borrador_en: null, borrador_por: null }).eq('cliente_id', r.cliente.id);
+  if (e) return error(`No se pudo descartar. ${e.message}`, 500);
+  await sb.storage.from(BUCKET).remove([r.c.borrador_ruta]);
+  return json({ ok: true });
 }
 
 /** Enlace corto al PDF del contrato: el firmado si ya está, si no la vista previa. Con descargar, baja como archivo. */
@@ -581,6 +724,7 @@ async function crmEnviar(sb: SupabaseClient, q: Quien, request: Request, cuerpo:
   if (!c?.pdf_ruta || c.estado === 'generando') return error('Generá el contrato antes de mandarlo a firmar.');
   if (c.estado === 'faltan_datos') return error('Faltan datos en el contrato. Completalos en la ficha y volvé a generarlo.');
   if (c.estado !== 'listo') return error('El contrato no está listo para firmar. Volvé a generarlo.');
+  if (c.borrador_ruta) return error('Hay cambios sin publicar en el contrato. Publicalos o descartalos antes de mandarlo a firmar.', 409);
 
   const email = String(cliente.email || '').trim().toLowerCase();
   if (!EMAIL_VALIDO.test(email)) return error('El cliente no tiene un mail válido. Cargalo en la ficha.');
@@ -759,6 +903,10 @@ export async function POST(request: Request): Promise<Response> {
     if (accion === 'crm_vista') return await crmVista(sb, q, cuerpo);
     if (accion === 'crm_enviar') return await crmEnviar(sb, q, request, cuerpo);
     if (accion === 'crm_pdf') return await crmPdf(sb, q, cuerpo);
+    if (accion === 'crm_word') return await crmWord(sb, q, cuerpo);
+    if (accion === 'crm_borrador') return await crmBorrador(sb, q, cuerpo);
+    if (accion === 'crm_publicar') return await crmPublicar(sb, q, cuerpo);
+    if (accion === 'crm_descartar') return await crmDescartar(sb, q, cuerpo);
     if (accion === 'crear' && !ROLES_FIRMA.includes(q.rol)) return error('Tu rol no tiene acceso a la firma electrónica.', 403);
 
     /* -------------------------------------------------------------- */

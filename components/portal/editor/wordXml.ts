@@ -239,3 +239,118 @@ export function armarDocumento(doc: Documento, salida: string[]): string {
   });
   return xml + doc.partes[doc.parrafos.length];
 }
+
+/* ---------------------------------------------------------------------- */
+/* Negrita, cursiva y subrayado sobre un tramo de letras de un párrafo.    */
+/* Se parten los tramos (w:r) en los bordes y a cada pedazo se le pone o    */
+/* se le saca la propiedad, respetando el orden que pide Word en w:rPr.     */
+/* ---------------------------------------------------------------------- */
+
+export type Estilo = 'b' | 'i' | 'u';
+
+export interface Marca {
+  /** Letras del párrafo, contadas igual que su texto: [desde, hasta). */
+  desde: number;
+  hasta: number;
+  estilo: Estilo;
+  valor: boolean;
+}
+
+/** Orden de los hijos de w:rPr según el estándar. Word rechaza el archivo si se mezclan. */
+const ORDEN_RPR = [
+  'rStyle', 'rFonts', 'b', 'bCs', 'i', 'iCs', 'caps', 'smallCaps', 'strike', 'dstrike', 'outline', 'shadow', 'emboss', 'imprint',
+  'noProof', 'snapToGrid', 'vanish', 'webHidden', 'color', 'spacing', 'w', 'kern', 'position', 'sz', 'szCs', 'highlight', 'u',
+  'effect', 'bdr', 'shd', 'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang', 'eastAsianLayout', 'specVanish', 'oMath',
+];
+
+/** El w:rPr con la propiedad puesta o sacada de forma explícita. */
+function conEstilo(rPr: string, estilo: Estilo, valor: boolean): string {
+  const interior = rPr.startsWith('<w:rPr>') ? rPr.slice(7, -8) : '';
+  const hijos: { nombre: string; xml: string }[] = [];
+  const marca = /<w:([A-Za-z]+)(?=[\s/>])[^>]*?\/>|<w:([A-Za-z]+)(?=[\s>])[^>]*>[\s\S]*?<\/w:\2>/g;
+  for (let m = marca.exec(interior); m; m = marca.exec(interior)) hijos.push({ nombre: m[1] ?? m[2], xml: m[0] });
+  const resto = hijos.filter((h) => h.nombre !== estilo);
+  const nuevo = estilo === 'u' ? `<w:u w:val="${valor ? 'single' : 'none'}"/>` : valor ? `<w:${estilo}/>` : `<w:${estilo} w:val="0"/>`;
+  const lugar = ORDEN_RPR.indexOf(estilo);
+  let i = resto.findIndex((h) => {
+    const o = ORDEN_RPR.indexOf(h.nombre);
+    return o === -1 || o > lugar;
+  });
+  if (i === -1) i = resto.length;
+  resto.splice(i, 0, { nombre: estilo, xml: nuevo });
+  return `<w:rPr>${resto.map((h) => h.xml).join('')}</w:rPr>`;
+}
+
+/** Los pedazos de un tramo: texto, tabulación u otra marca sin letras, con cuántas letras ocupa cada uno. */
+function piezasDe(contenido: string): { xml: string; letras: number; texto: string }[] | null {
+  const piezas: { xml: string; letras: number; texto: string }[] = [];
+  const marca = /<w:t(?=[\s>])[^>]*>([^<]*)<\/w:t>|<w:tab(?=[\s/>])[^>]*\/>|<[^>]+\/>/g;
+  let fin = 0;
+  for (let m = marca.exec(contenido); m; m = marca.exec(contenido)) {
+    if (m.index !== fin && contenido.slice(fin, m.index).trim()) return null;
+    fin = marca.lastIndex;
+    if (m[0].startsWith('<w:tab')) piezas.push({ xml: m[0], letras: TAB.length, texto: TAB });
+    else if (m[1] !== undefined) {
+      const texto = decodificar(m[1]);
+      piezas.push({ xml: m[0], letras: texto.length, texto });
+    } else piezas.push({ xml: m[0], letras: 0, texto: '' });
+  }
+  if (contenido.slice(fin).trim()) return null;
+  return piezas;
+}
+
+/**
+ * Aplica las marcas al párrafo. Si un tramo tiene algo que no se sabe
+ * partir, ese tramo queda como estaba.
+ */
+export function formatearParrafo(p: string, marcas: Marca[]): string {
+  const validas = marcas.filter((m) => m.hasta > m.desde);
+  if (!validas.length) return p;
+  const { cuerpo } = cabecera(p);
+  const marcaTramo = /<w:r(?=[\s>])([^>]*)>(<w:rPr>[\s\S]*?<\/w:rPr>|<w:rPr\/>)?([\s\S]*?)<\/w:r>/g;
+  marcaTramo.lastIndex = cuerpo;
+  let salida = '';
+  let desde = 0;
+  let pos = 0;
+  for (let m = marcaTramo.exec(p); m; m = marcaTramo.exec(p)) {
+    const [entero, atributos, rPrCrudo = '', contenido] = m;
+    const rPr = rPrCrudo === '<w:rPr/>' ? '' : rPrCrudo;
+    const piezas = piezasDe(contenido);
+    const largo = piezas ? piezas.reduce((s, x) => s + x.letras, 0) : 0;
+    const ini = pos;
+    pos += piezas ? largo : 0;
+    if (!piezas || !largo || !validas.some((k) => k.desde < ini + largo && k.hasta > ini)) continue;
+
+    // Bordes donde cambia alguna marca dentro de este tramo.
+    const cortes = new Set<number>([0, largo]);
+    for (const k of validas) for (const c of [k.desde - ini, k.hasta - ini]) if (c > 0 && c < largo) cortes.add(c);
+    const lista = [...cortes].sort((a, b) => a - b);
+    let nuevo = '';
+    for (let c = 0; c < lista.length - 1; c++) {
+      const a = lista[c];
+      const z = lista[c + 1];
+      // El pedazo [a, z) del tramo.
+      let cont = '';
+      let acum = 0;
+      for (const x of piezas) {
+        const xa = acum;
+        const xz = acum + x.letras;
+        acum = xz;
+        if (x.letras === 0) {
+          // Lo que no tiene letras va con el pedazo donde cae.
+          if ((xa >= a && xa < z) || (xa === largo && z === largo)) cont += x.xml;
+          continue;
+        }
+        if (xz <= a || xa >= z) continue;
+        if (x.texto === TAB) cont += x.xml;
+        else cont += `${T_ABRE}${codificar(x.texto.slice(Math.max(a - xa, 0), Math.min(z - xa, x.letras)))}</w:t>`;
+      }
+      let estilo = rPr;
+      for (const k of validas) if (k.desde - ini <= a && k.hasta - ini >= z) estilo = conEstilo(estilo, k.estilo, k.valor);
+      nuevo += `<w:r${atributos}>${estilo}${cont}</w:r>`;
+    }
+    salida += p.slice(desde, m.index) + nuevo;
+    desde = m.index + entero.length;
+  }
+  return salida + p.slice(desde);
+}
