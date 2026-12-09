@@ -62,7 +62,7 @@ export const ContratoFirma: React.FC<{
   clienteId: string;
   nombre: string;
   soloLectura: boolean;
-  /** Edita el texto del contrato: FIRMA, el titular, Legales u Operaciones (CLAUDE.md, regla 1). */
+  /** Edita el texto del contrato: solo FIRMA. */
   editaContrato?: boolean;
   recienCreado?: boolean;
   etiqueta: (t: string) => React.ReactNode;
@@ -274,7 +274,7 @@ export const ContratoFirma: React.FC<{
   else texto = `Listo para revisar${c.pdf_paginas ? `, ${c.pdf_paginas} ${c.pdf_paginas === 1 ? 'hoja' : 'hojas'}` : ''}${c.editado_en ? `, editado a mano el ${fecha(c.editado_en)}` : ''}. Cuando esté bien, mandalo a firmar.`;
 
   // Se edita antes de mandarlo: con el contrato armado y sin envío en curso, firmado ni cerrado.
-  // Lo editan solo FIRMA, el titular y las áreas Legales u Operaciones (regla 1).
+  // El texto del contrato lo edita solo FIRMA.
   const abierto = !soloLectura && !generando && !enCurso && !completado && !cerrado && (c?.estado === 'listo' || c?.estado === 'faltan_datos');
   const editable = abierto && editaContrato;
   // Un borrador sin publicar frena el envío para cualquiera, pueda editarlo o no.
@@ -381,7 +381,7 @@ export const ContratoFirma: React.FC<{
           <p className="text-sm">
             <strong>Hay cambios sin publicar</strong>, guardados el {fecha(c!.borrador_en ?? null)}. {editable
               ? 'Para mandarlo a firmar, publicalos o descartalos.'
-              : 'Para mandarlo a firmar, los tiene que publicar o descartar FIRMA, el titular o quien tiene el área Legales u Operaciones.'}
+              : 'Para mandarlo a firmar, los tiene que publicar o descartar FIRMA.'}
           </p>
           {editable && (
             <div className="flex flex-wrap items-center gap-x-5 gap-y-3">

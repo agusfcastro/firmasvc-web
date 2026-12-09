@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import { Encabezado, Interruptor, Marco } from '../ui';
-import { generaContratos, permisosDe, type Organizacion, type Perfil } from '../tipos';
+import { permisosDe, type Organizacion, type Perfil } from '../tipos';
 import { Listado } from './Listado';
 import { Ficha } from './Ficha';
 import { AltaCliente } from './AltaCliente';
@@ -139,7 +139,7 @@ export const CrmApp: React.FC<{ perfil: Perfil; organizacion: Organizacion | nul
       ) : sub === 'casos' ? (
         <Casos orgId={orgId} orgNombre={orgActual?.nombre ?? ''} puedeGestionar={puedeGestionar} selector={selector} cambiarOrg={esAdmin ? setOrgId : undefined} />
       ) : sub ? (
-        <Ficha id={sub} esAdmin={esAdmin} puedeGestionar={puedeGestionar} editaContrato={generaContratos(perfil)} verCasos={verCasos} orgNombre={orgActual?.nombre ?? ''} cobranza={cobranza} />
+        <Ficha id={sub} esAdmin={esAdmin} puedeGestionar={puedeGestionar} editaContrato={esAdmin} verCasos={verCasos} orgNombre={orgActual?.nombre ?? ''} cobranza={cobranza} />
       ) : (
         <Listado orgId={orgId} orgNombre={orgActual?.nombre ?? ''} selector={selector} cobranza={cobranza} interruptor={interruptor} verCasos={verCasos} />
       )}
