@@ -10,8 +10,8 @@
  *   todas las empresas. Cada alerta sale una vez por umbral. En pago completo,
  *   7 días antes de que venza lo pagado y el día anterior, el titular recibe
  *   el aviso para autorizar el débito de la cuota posterior.
- *   Con ALERTAS_ABONOS=apagadas en Vercel no salen los avisos de abonos ni de
- *   cuotas, tampoco en el mail de los lunes. Borrar la variable los prende.
+ *   Los avisos de abonos y de cuotas están apagados, también en el mail de los
+ *   lunes. Para volver a mandarlos, ALERTAS_ABONOS=prendidas en Vercel.
  *   Además dispara la tarea diaria de los abonos (/api/pagos/gestionar), que
  *   corre aparte con las claves de dLocal Go.
  *   Los lunes, además, el mail de la semana: la newsletter (video y artículo
@@ -51,8 +51,8 @@ const ROLES_EMPRESA = [...ROLES_ASUNTOS, 'closer', 'setter'];
 const TIEMPO_MS = 48_000;
 /** Resend acepta dos mails por segundo en el plan gratuito. */
 const PAUSA_MS = 550;
-/** ALERTAS_ABONOS=apagadas saltea los avisos de abonos y de cuotas. Sin la variable salen. */
-const alertasAbonos = (): boolean => (process.env.ALERTAS_ABONOS || '').trim().toLowerCase() !== 'apagadas';
+/** Los avisos de abonos y de cuotas están apagados. ALERTAS_ABONOS=prendidas los vuelve a mandar. */
+const alertasAbonos = (): boolean => (process.env.ALERTAS_ABONOS || '').trim().toLowerCase() === 'prendidas';
 const ENLACE = `color:${COLOR.tinta};font-weight:600;text-decoration:underline`;
 
 const ESTADO_ASUNTO: Record<string, string> = {
@@ -308,7 +308,7 @@ async function juntarAlertas(sb: SupabaseClient, orgIds: string[], hoy: string, 
     }
   }
 
-  // Lo que sigue son abonos y cuotas: se apagan con ALERTAS_ABONOS=apagadas.
+  // Lo que sigue son abonos y cuotas: apagados salvo con ALERTAS_ABONOS=prendidas.
   if (!alertasAbonos()) return alertas;
 
   const { data: abonos } = await sb
