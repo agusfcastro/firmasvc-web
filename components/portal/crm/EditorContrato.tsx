@@ -166,7 +166,7 @@ export const EditorContrato: React.FC<{
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 tab:px-6 py-2.5 shrink-0 bg-marfil border-b border-borde-suave text-sm">
         <p className="flex-1 min-w-[220px] leading-[1.45] text-tinta">
-          <strong>Estás editando.</strong> {estado} Se manda a firmar recién cuando publiques. Con + sumás un párrafo debajo y con el tacho lo borrás.
+          <strong>Estás editando.</strong> {estado} Escribí directo sobre el contrato, como en Word. Se manda a firmar recién cuando publiques.
           {fijos > 0 && (
             <span className="text-piedra">
               {' '}
