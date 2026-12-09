@@ -44,10 +44,14 @@ export const EditorContrato: React.FC<{
   const [error, setError] = useState<string | null>(null);
   const [falloCarga, setFalloCarga] = useState<string | null>(null);
   const editor = useRef<EditorWordRef>(null);
+  // Sube con Reintentar para volver a pedir el contrato.
+  const [intento, setIntento] = useState(0);
 
   // Abre el borrador si hay uno, si no el contrato publicado.
   useEffect(() => {
     let vivo = true;
+    setFalloCarga(null);
+    setDoc(null);
     void (async () => {
       const r = await llamarSobres<{ url: string; borrador: boolean; borrador_en: string | null }>({ accion: 'crm_word', cliente_id: clienteId });
       if (!vivo) return;
@@ -58,13 +62,13 @@ export const EditorContrato: React.FC<{
         const blob = await res.blob();
         if (vivo) setDoc({ blob, visto: r.datos.borrador_en, borrador: r.datos.borrador });
       } catch {
-        if (vivo) setFalloCarga('No se pudo abrir el contrato. Cerrá y volvé a intentar.');
+        if (vivo) setFalloCarga('No se pudo abrir el contrato. Revisá la conexión y reintentá.');
       }
     })();
     return () => {
       vivo = false;
     };
-  }, [clienteId]);
+  }, [clienteId, intento]);
 
   const cerrar = useCallback(async () => {
     if (sucio && !(await confirmar(SALIR_SIN_GUARDAR))) return;
@@ -192,7 +196,12 @@ export const EditorContrato: React.FC<{
 
       <div className="flex-1 min-h-0 overflow-auto bg-linea-suave">
         {falloCarga ? (
-          <div className="p-8 text-sm text-piedra">{falloCarga}</div>
+          <div className="p-8 flex flex-col items-start gap-3 text-sm text-piedra">
+            <p>{falloCarga}</p>
+            <button type="button" onClick={() => setIntento((n) => n + 1)} className={`${botonBarra} border border-tinta text-tinta`}>
+              Reintentar
+            </button>
+          </div>
         ) : !doc ? (
           <div className="p-8 eyebrow text-piedra animate-pulse">Abriendo el contrato</div>
         ) : (
