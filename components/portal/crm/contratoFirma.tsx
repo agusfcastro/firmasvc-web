@@ -62,10 +62,12 @@ export const ContratoFirma: React.FC<{
   clienteId: string;
   nombre: string;
   soloLectura: boolean;
+  /** Edita el texto del contrato: FIRMA, el titular, Legales u Operaciones (CLAUDE.md, regla 1). */
+  editaContrato?: boolean;
   recienCreado?: boolean;
   etiqueta: (t: string) => React.ReactNode;
   alCambiar?: () => void;
-}> = ({ clienteId, nombre, soloLectura, recienCreado = false, etiqueta, alCambiar }) => {
+}> = ({ clienteId, nombre, soloLectura, editaContrato = false, recienCreado = false, etiqueta, alCambiar }) => {
   const [c, setC] = useState<Contrato | null | undefined>(undefined);
   const [sobre, setSobre] = useState<Sobre | null>(null);
   const [firmantes, setFirmantes] = useState<Firmante[]>([]);
@@ -272,8 +274,11 @@ export const ContratoFirma: React.FC<{
   else texto = `Listo para revisar${c.pdf_paginas ? `, ${c.pdf_paginas} ${c.pdf_paginas === 1 ? 'hoja' : 'hojas'}` : ''}${c.editado_en ? `, editado a mano el ${fecha(c.editado_en)}` : ''}. Cuando esté bien, mandalo a firmar.`;
 
   // Se edita antes de mandarlo: con el contrato armado y sin envío en curso, firmado ni cerrado.
-  const editable = !soloLectura && !generando && !enCurso && !completado && !cerrado && (c?.estado === 'listo' || c?.estado === 'faltan_datos');
-  const conBorrador = editable && Boolean(c?.borrador_ruta);
+  // Lo editan solo FIRMA, el titular y las áreas Legales u Operaciones (regla 1).
+  const abierto = !soloLectura && !generando && !enCurso && !completado && !cerrado && (c?.estado === 'listo' || c?.estado === 'faltan_datos');
+  const editable = abierto && editaContrato;
+  // Un borrador sin publicar frena el envío para cualquiera, pueda editarlo o no.
+  const conBorrador = abierto && Boolean(c?.borrador_ruta);
 
   return (
     <div className="flex flex-col gap-4">
@@ -374,19 +379,23 @@ export const ContratoFirma: React.FC<{
       {conBorrador && (
         <div className="bg-marfil/8 p-4 flex flex-col gap-3">
           <p className="text-sm">
-            <strong>Hay cambios sin publicar</strong>, guardados el {fecha(c!.borrador_en ?? null)}. Para mandarlo a firmar, publicalos o descartalos.
+            <strong>Hay cambios sin publicar</strong>, guardados el {fecha(c!.borrador_en ?? null)}. {editable
+              ? 'Para mandarlo a firmar, publicalos o descartalos.'
+              : 'Para mandarlo a firmar, los tiene que publicar o descartar FIRMA, el titular o quien tiene el área Legales u Operaciones.'}
           </p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <button type="button" className={claseBoton} disabled={ocupado !== null} onClick={() => setEditandoContrato(true)}>
-              <PencilLine size={15} aria-hidden="true" /> Seguir editando
-            </button>
-            <button type="button" className={claseSecundario} disabled={ocupado !== null} onClick={() => void publicarBorrador()}>
-              <Send size={15} aria-hidden="true" /> {ocupado === 'publicar' ? 'Publicando…' : 'Publicar'}
-            </button>
-            <button type="button" className={claseSecundario} disabled={ocupado !== null} onClick={() => void descartarBorrador()}>
-              <Trash2 size={15} aria-hidden="true" /> {ocupado === 'descartar' ? 'Descartando…' : 'Descartar'}
-            </button>
-          </div>
+          {editable && (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <button type="button" className={claseBoton} disabled={ocupado !== null} onClick={() => setEditandoContrato(true)}>
+                <PencilLine size={15} aria-hidden="true" /> Seguir editando
+              </button>
+              <button type="button" className={claseSecundario} disabled={ocupado !== null} onClick={() => void publicarBorrador()}>
+                <Send size={15} aria-hidden="true" /> {ocupado === 'publicar' ? 'Publicando…' : 'Publicar'}
+              </button>
+              <button type="button" className={claseSecundario} disabled={ocupado !== null} onClick={() => void descartarBorrador()}>
+                <Trash2 size={15} aria-hidden="true" /> {ocupado === 'descartar' ? 'Descartando…' : 'Descartar'}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

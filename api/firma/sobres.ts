@@ -577,6 +577,8 @@ async function crmVista(sb: SupabaseClient, q: Quien, cuerpo: Record<string, unk
 
 /** El contrato del cliente si se puede editar, o el motivo por el que no. */
 async function contratoEditable(sb: SupabaseClient, q: Quien, valor: unknown): Promise<{ cliente: ClienteCrm; c: ContratoCrm } | Response> {
+  // Cambiar el texto del contrato es generarlo: FIRMA, el titular, Legales u Operaciones (CLAUDE.md, regla 1).
+  if (!generaContratos(q)) return error('El contrato lo editan FIRMA, el titular y quien tiene el área Legales u Operaciones.', 403);
   const cliente = await clienteCrm(sb, q, valor);
   if (cliente instanceof Response) return cliente;
   if (cliente.estado_firma === 'Firmado') return error('El contrato ya está firmado.', 409);

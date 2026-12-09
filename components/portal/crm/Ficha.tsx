@@ -74,10 +74,11 @@ function tituloCambio(h: CambioHistorial): string {
   return h.tabla === 'crm_pagos' ? 'Cuota modificada' : 'Ficha modificada';
 }
 
-export const Ficha: React.FC<{ id: string; esAdmin: boolean; puedeGestionar: boolean; verCasos?: boolean; orgNombre: string; cobranza: boolean }> = ({
+export const Ficha: React.FC<{ id: string; esAdmin: boolean; puedeGestionar: boolean; editaContrato?: boolean; verCasos?: boolean; orgNombre: string; cobranza: boolean }> = ({
   id,
   esAdmin,
   puedeGestionar,
+  editaContrato = false,
   verCasos = true,
   orgNombre,
   cobranza,
@@ -660,6 +661,7 @@ export const Ficha: React.FC<{ id: string; esAdmin: boolean; puedeGestionar: boo
                   clienteId={id}
                   nombre={cliente.nombre}
                   soloLectura={soloLectura}
+                  editaContrato={editaContrato}
                   recienCreado={new URLSearchParams(window.location.search).has('armando')}
                   etiqueta={etiquetaOscura}
                   alCambiar={() => void cargar()}
