@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ClipboardCopy } from 'lucide-react';
+import { Check, Circle, ClipboardCopy } from 'lucide-react';
 import { claseBotonHero } from '../../Button';
 
 /** Copiar al portapapeles, con el botón que se usa en el CRM y en el panel. */
@@ -60,5 +60,35 @@ export const BotonCopiar: React.FC<{ texto: string; etiqueta?: string; descripci
         {estado === 'ok' ? 'Link copiado' : estado === 'error' ? 'No se pudo copiar el link' : ''}
       </span>
     </button>
+  );
+};
+
+/**
+ * Viñetas del estado de una firma: si ya firmó el cliente y, abajo, si está
+ * completo (listado de Clientes) o si firmó la empresa (panel de Firmas).
+ */
+export const EstadoFirmaVinetas: React.FC<{
+  cliente: boolean;
+  /** Segunda viñeta: en Clientes «Completo»; en Firmas «Firmado por la empresa». null la oculta. */
+  segunda: { texto: string; hecho: boolean } | null;
+}> = ({ cliente, segunda }) => {
+  const vineta = (hecho: boolean, texto: string) => (
+    <li className={`flex items-center gap-1.5 whitespace-nowrap ${hecho ? 'text-tinta' : 'text-piedra'}`}>
+      {hecho ? (
+        <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-bosque text-white shrink-0">
+          <Check size={11} strokeWidth={3} aria-hidden="true" />
+        </span>
+      ) : (
+        <Circle size={16} className="shrink-0 text-piedra/60" aria-hidden="true" />
+      )}
+      <span className={hecho ? 'font-medium' : ''}>{texto}</span>
+      <span className="sr-only">{hecho ? ': sí' : ': todavía no'}</span>
+    </li>
+  );
+  return (
+    <ul className="flex flex-col gap-1 text-[13px] leading-tight">
+      {vineta(cliente, 'Firmado por el cliente')}
+      {segunda && vineta(segunda.hecho, segunda.texto)}
+    </ul>
   );
 };

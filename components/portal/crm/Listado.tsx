@@ -9,6 +9,7 @@ import { useVistaPrevia } from '../vistaPrevia';
 import { TONO_FIRMA, dinero, fecha, hoyISO, type ClienteResumen, type IntegranteEquipo } from './tipos';
 import { TIPO_REUNION, fechaHora, type TipoReunion } from './reunionesDatos';
 import { LineaTiempo, ordenTimeline } from './LineaTiempo';
+import { EstadoFirmaVinetas } from './firma';
 import { mensajeAmable } from '../errores';
 
 type Filtro = 'todos' | 'vencidas' | 'revisar' | 'Pendiente' | 'En firma' | 'Firmado' | 'Baja' | 'sin_reunion';
@@ -118,23 +119,39 @@ export const Listado: React.FC<{ orgId: string; orgNombre: string; selector?: Re
   }, [orgId]);
 
   // Último envío a firma de cada cliente. Si se rechazó, venció o se anuló y el cliente sigue pendiente, se avisa en la fila.
+  // Del envío en curso se mira además si ya firmó el cliente (el firmante que pide documento) y si está completo.
   const [envioFallido, setEnvioFallido] = useState<Record<string, string>>({});
+  const [firmoCliente, setFirmoCliente] = useState<Record<string, boolean>>({});
   useEffect(() => {
     if (!supabase) return;
+    const sb = supabase;
     let vigente = true;
-    supabase
-      .from('firma_sobres')
-      .select('crm_cliente_id, estado')
-      .eq('organizacion_id', orgId)
-      .not('crm_cliente_id', 'is', null)
-      .order('creado_en', { ascending: false })
-      .limit(1000)
-      .then(({ data }) => {
-        if (!vigente) return;
-        const ultimo: Record<string, string> = {};
-        for (const x of (data ?? []) as { crm_cliente_id: string; estado: string }[]) if (!(x.crm_cliente_id in ultimo)) ultimo[x.crm_cliente_id] = x.estado;
-        setEnvioFallido(Object.fromEntries(Object.entries(ultimo).filter(([, e]) => e in ENVIO_FALLIDO)));
-      });
+    (async () => {
+      const { data } = await sb
+        .from('firma_sobres')
+        .select('id, crm_cliente_id, estado')
+        .eq('organizacion_id', orgId)
+        .not('crm_cliente_id', 'is', null)
+        .order('creado_en', { ascending: false })
+        .limit(1000);
+      if (!vigente) return;
+      const ultimo: Record<string, { id: string; estado: string }> = {};
+      for (const x of (data ?? []) as { id: string; crm_cliente_id: string; estado: string }[]) if (!(x.crm_cliente_id in ultimo)) ultimo[x.crm_cliente_id] = x;
+      setEnvioFallido(Object.fromEntries(Object.entries(ultimo).filter(([, e]) => e.estado in ENVIO_FALLIDO).map(([c, e]) => [c, e.estado])));
+      // Firmantes de los envíos en curso, de a tandas para no armar una dirección demasiado larga.
+      const enCurso = Object.entries(ultimo).filter(([, e]) => e.estado === 'en_curso');
+      const clientePorSobre = new Map(enCurso.map(([c, e]) => [e.id, c]));
+      const ids = [...clientePorSobre.keys()];
+      const firmo: Record<string, boolean> = {};
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data: fs } = await sb.from('firma_firmantes').select('sobre_id, pedir_documento, estado').in('sobre_id', ids.slice(i, i + 100));
+        for (const f of (fs ?? []) as { sobre_id: string; pedir_documento: boolean; estado: string }[]) {
+          const c = clientePorSobre.get(f.sobre_id);
+          if (c && f.pedir_documento && f.estado === 'firmado') firmo[c] = true;
+        }
+      }
+      if (vigente) setFirmoCliente(firmo);
+    })();
     return () => {
       vigente = false;
     };
@@ -646,10 +663,14 @@ export const Listado: React.FC<{ orgId: string; orgNombre: string; selector?: Re
                         </td>
                       )}
                       <td>
-                        <div className="flex items-center gap-2.5">
-                          <Etiqueta tono={TONO_FIRMA[f.estado_firma]}>{f.estado_firma}</Etiqueta>
-                          {f.estado_firma === 'Pendiente' && envioFallido[f.id] && <Etiqueta tono="alerta">{ENVIO_FALLIDO[envioFallido[f.id]]}</Etiqueta>}
-                        </div>
+                        {f.estado_firma === 'En firma' || f.estado_firma === 'Firmado' ? (
+                          <EstadoFirmaVinetas cliente={f.estado_firma === 'Firmado' || Boolean(firmoCliente[f.id])} segunda={{ texto: 'Completo', hecho: f.estado_firma === 'Firmado' }} />
+                        ) : (
+                          <div className="flex items-center gap-2.5">
+                            <Etiqueta tono={TONO_FIRMA[f.estado_firma]}>{f.estado_firma}</Etiqueta>
+                            {f.estado_firma === 'Pendiente' && envioFallido[f.id] && <Etiqueta tono="alerta">{ENVIO_FALLIDO[envioFallido[f.id]]}</Etiqueta>}
+                          </div>
+                        )}
                       </td>
                       <td className="whitespace-nowrap">
                         {proximas[f.id] ? (
