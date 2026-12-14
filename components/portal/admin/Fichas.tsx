@@ -4,6 +4,7 @@ import { Button } from '../../Button';
 import { supabase } from '../supabase';
 import { Aviso, Bloque, Campo, Etiqueta, claseAreaTexto } from '../ui';
 import { fechaCorta } from '../tipos';
+import { avisar } from '../avisar';
 import { ESTADO_INVITACION, ListaArchivos } from '../ingreso/FichaIngreso';
 import { revisarFicha } from '../ingreso/ingresoDatos';
 import { CONTRATACION, EXTENSIONES, MOMENTOS_FIRMA, RANGOS, ROLES_EQUIPO, nombrePais, textoTipoNegocio, papelesDe, pideFicha, tituloArea, tituloObjetivo, type ArchivoFicha, type Ficha } from '../ingreso/tipos';
@@ -82,30 +83,37 @@ export const Fichas: React.FC = () => {
       <p className="text-[14px] text-piedra max-w-[70ch]">
         La ficha «Contanos tu negocio» la completa el titular de cada empresa nueva al entrar al portal (las dadas de alta desde el 4 de diciembre de 2026). {paraRevisar ? `Hay ${paraRevisar === 1 ? 'una para revisar' : `${paraRevisar} para revisar`}.` : 'No hay ninguna para revisar.'}
       </p>
-      <div className="bg-papel border border-borde-suave rounded-[18px] overflow-hidden">
-        <table className="w-full text-[14px]">
+      <div className="overflow-x-auto">
+        <table className="tabla">
           <thead>
-            <tr className="text-left text-piedra text-[12.5px] border-b border-separador">
-              <th className="font-medium px-4 py-2.5">Empresa</th>
-              <th className="font-medium px-4 py-2.5">Estado</th>
-              <th className="font-medium px-4 py-2.5 hidden tab:table-cell">Enviada</th>
-              <th className="font-medium px-4 py-2.5 hidden tab:table-cell">Prioridades</th>
+            <tr>
+              <th>Empresa</th>
+              <th>Estado</th>
+              <th className="hidden tab:table-cell">Enviada</th>
+              <th className="hidden tab:table-cell">Prioridades</th>
             </tr>
           </thead>
           <tbody>
+            {filas.length === 0 && (
+              <tr>
+                <td colSpan={4} className="p-6 text-piedra">
+                  Todavía no hay empresas que tengan que completarla.
+                </td>
+              </tr>
+            )}
             {filas.map(({ org: o, ficha: f, estado }) => (
-              <tr key={o.id} className="border-b border-separador last:border-b-0 hover:bg-marfil/60 cursor-pointer" onClick={() => abrir(o.id)}>
-                <td className="px-4 py-3">
+              <tr key={o.id} className="cursor-pointer" onClick={() => abrir(o.id)}>
+                <td className="whitespace-nowrap">
                   <button type="button" className="font-medium text-left hover:underline" onClick={() => abrir(o.id)}>
                     {o.nombre}
                   </button>
                   {o.demo && <span className="text-piedra text-[12.5px]"> · demo</span>}
                 </td>
-                <td className="px-4 py-3">
+                <td>
                   <Etiqueta tono={ROTULO[estado].tono}>{ROTULO[estado].texto}</Etiqueta>
                 </td>
-                <td className="px-4 py-3 text-piedra hidden tab:table-cell">{f?.enviada_en ? fechaCorta(f.enviada_en) : ''}</td>
-                <td className="px-4 py-3 text-piedra hidden tab:table-cell">{f?.prioridades.map(tituloArea).join(' · ')}</td>
+                <td className="text-piedra hidden tab:table-cell whitespace-nowrap">{f?.enviada_en ? fechaCorta(f.enviada_en) : ''}</td>
+                <td className="text-piedra hidden tab:table-cell">{f?.prioridades.map(tituloArea).join(' · ')}</td>
               </tr>
             ))}
           </tbody>
@@ -138,7 +146,6 @@ const Detalle: React.FC<{ org: Org; ficha: Ficha | undefined; volver: () => void
   const [nota, setNota] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
 
   useEffect(() => {
     if (!supabase || !ficha) return;
@@ -153,11 +160,10 @@ const Detalle: React.FC<{ org: Org; ficha: Ficha | undefined; volver: () => void
   const revisar = async (accion: 'aprobar' | 'devolver') => {
     setOcupado(true);
     setError(null);
-    setOk(null);
     const e = await revisarFicha(org.id, accion, accion === 'aprobar' ? plan : nota);
     setOcupado(false);
     if (e) return setError(e);
-    setOk(accion === 'aprobar' ? 'Aprobada. El titular ya ve el plan en el portal.' : 'Devuelta. El titular ve tu nota en Inicio y puede corregirla.');
+    avisar(accion === 'aprobar' ? 'Aprobada. El titular ya ve el plan en el portal.' : 'Devuelta. El titular ve tu nota en Inicio y puede corregirla.');
     alCambiar();
   };
 
@@ -329,7 +335,6 @@ const Detalle: React.FC<{ org: Org; ficha: Ficha | undefined; volver: () => void
                   </div>
                 )}
                 {error && <Aviso tipo="error">{error}</Aviso>}
-                {ok && <Aviso tipo="ok">{ok}</Aviso>}
               </div>
             </Bloque>
           )}
