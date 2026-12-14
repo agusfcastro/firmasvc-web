@@ -183,14 +183,15 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
   };
   const clienteDe = (s: Sobre) => (s.organizacion_id ? orgs[s.organizacion_id] ?? '' : 'Propio de FIRMA');
   // «El cliente» son los firmantes a los que se les pide el documento y «la empresa» los que firman
-  // sin documento, como en los contratos del CRM. Si ninguno lo pide, todos cuentan como el cliente.
+  // sin documento, como en los contratos del CRM. Si ninguno lo pide, todos cuentan como el cliente y
+  // «Firmado por la empresa» se marca cuando el envío está completo, porque no le queda nada a la empresa.
   const firmasPorParte = (s: Sobre) => {
     const fs = porSobre.get(s.id) ?? [];
     const conDoc = fs.filter((f) => f.pedir_documento);
     const clientes = conDoc.length ? conDoc : fs;
     const empresa = conDoc.length ? fs.filter((f) => !f.pedir_documento) : [];
     const firmaron = (xs: typeof fs) => xs.length > 0 && xs.every((f) => f.estado === 'firmado');
-    return { cliente: firmaron(clientes), empresa: empresa.length ? firmaron(empresa) : null };
+    return { cliente: firmaron(clientes), empresa: empresa.length ? firmaron(empresa) : s.estado === 'completado' };
   };
   const firmasDe = (s: Sobre) => {
     const p = firmasPorParte(s);
@@ -367,7 +368,7 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
                         <td>
                           {(() => {
                             const p = firmasPorParte(s);
-                            return <EstadoFirmaVinetas cliente={p.cliente} segunda={p.empresa === null ? null : { texto: 'Firmado por la empresa', hecho: p.empresa }} />;
+                            return <EstadoFirmaVinetas cliente={p.cliente} segunda={{ texto: 'Firmado por la empresa', hecho: p.empresa }} />;
                           })()}
                         </td>
                         <td>
