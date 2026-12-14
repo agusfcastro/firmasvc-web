@@ -12,6 +12,7 @@ import ecomProjectLogo from '../assets/clients/mono/ecom-project.png';
 import momentumLogo from '../assets/clients/mono/momentum.png';
 import circulosLogo from '../assets/clients/mono/circulos.png';
 import testoBoostLogo from '../assets/clients/mono/testoboost.png';
+import laBibliaLogo from '../assets/clients/mono/labiblia.png';
 
 interface Client {
   name: string;
@@ -32,6 +33,7 @@ const clients: Client[] = [
   { name: 'Momentum Tank', logo: momentumLogo, url: 'https://momentumtank.com' },
   { name: 'Círculos', logo: circulosLogo },
   { name: 'Testo Boost', logo: testoBoostLogo, url: 'https://testoboostoficial.com/' },
+  { name: 'La Biblia de los Productos Digitales', logo: laBibliaLogo, url: 'https://www.instagram.com/juanpablosangregorio/' },
 ];
 
 // Tripled so the seam never appears even on very wide screens
