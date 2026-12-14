@@ -6,7 +6,7 @@ import { navegar } from '../navegacion';
 import { Aviso, Campo, Cifras, Encabezado, Enlace, Etiqueta, Interruptor, Marco, Pestanas, claseInput } from '../ui';
 import { Selector, Fecha } from '../campos';
 import { useVistaPrevia } from '../vistaPrevia';
-import { BotonCopiar } from '../crm/firma';
+import { BotonCopiar, EstadoFirmaVinetas } from '../crm/firma';
 import { ESTADO_FIRMANTE, ESTADO_SOBRE, fechaHora } from '../../firma/comun';
 import { generaContratos, type Organizacion, type Perfil } from '../tipos';
 import { CARGOS_ESTANDAR, ROLES_ELEGIBLES, ROL_COMERCIAL, cargoNormal, rolDe, type IntegranteEquipo, type RolComercial } from '../crm/tipos';
@@ -182,9 +182,19 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
     return estadoVisto(s) === 'en_curso' && falta <= Number(plazo) * DIA_MS;
   };
   const clienteDe = (s: Sobre) => (s.organizacion_id ? orgs[s.organizacion_id] ?? '' : 'Propio de FIRMA');
-  const firmasDe = (s: Sobre) => {
+  // «El cliente» son los firmantes a los que se les pide el documento y «la empresa» los que firman
+  // sin documento, como en los contratos del CRM. Si ninguno lo pide, todos cuentan como el cliente.
+  const firmasPorParte = (s: Sobre) => {
     const fs = porSobre.get(s.id) ?? [];
-    return fs.length ? fs.filter((f) => f.estado === 'firmado').length / fs.length : 0;
+    const conDoc = fs.filter((f) => f.pedir_documento);
+    const clientes = conDoc.length ? conDoc : fs;
+    const empresa = conDoc.length ? fs.filter((f) => !f.pedir_documento) : [];
+    const firmaron = (xs: typeof fs) => xs.length > 0 && xs.every((f) => f.estado === 'firmado');
+    return { cliente: firmaron(clientes), empresa: empresa.length ? firmaron(empresa) : null };
+  };
+  const firmasDe = (s: Sobre) => {
+    const p = firmasPorParte(s);
+    return (p.cliente ? 2 : 0) + (p.empresa ? 1 : 0);
   };
   const valor = (s: Sobre, col: Columna): number | string => {
     switch (col) {
@@ -343,7 +353,6 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
                 <tbody>
                   {lista.map((s) => {
                     const fs = porSobre.get(s.id) ?? [];
-                    const firmaron = fs.filter((f) => f.estado === 'firmado').length;
                     const visto = estadoVisto(s);
                     const e = ETIQUETA_ESTADO[visto];
                     return (
@@ -355,8 +364,11 @@ const Listado: React.FC<{ perfil: Perfil; organizacion: Organizacion | null }> =
                           <div className="text-xs text-piedra mt-0.5 truncate max-w-[360px]">{fs.map((f) => f.nombre).join(', ')}</div>
                         </td>
                         {esAdmin && <td className="text-sm">{s.organizacion_id ? orgs[s.organizacion_id] ?? '·' : 'Propio de FIRMA'}</td>}
-                        <td className="num">
-                          {firmaron}/{fs.length}
+                        <td>
+                          {(() => {
+                            const p = firmasPorParte(s);
+                            return <EstadoFirmaVinetas cliente={p.cliente} segunda={p.empresa === null ? null : { texto: 'Firmado por la empresa', hecho: p.empresa }} />;
+                          })()}
                         </td>
                         <td>
                           <Etiqueta tono={s.error_sellado ? 'alerta' : e.tono}>{s.error_sellado && s.estado === 'en_curso' ? 'Armando PDF' : e.texto}</Etiqueta>

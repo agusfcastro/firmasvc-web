@@ -71,7 +71,7 @@ NOMBRES.forEach((nombre, i) => {
   const id = `cli-${String(i + 1).padStart(2, '0')}`;
   const s = servicios[i % 5 === 4 ? 2 : i % 2 === 0 ? 0 : 1];
   const onboarding = hoy - (6 + i * 8) * DIA + 15 * 3600_000;
-  const estado = i % 11 === 5 ? 'Baja' : i % 9 === 3 && i < 20 ? 'Pendiente' : i === 1 ? 'En firma' : 'Firmado';
+  const estado = i % 11 === 5 ? 'Baja' : i % 9 === 3 && i < 20 ? 'Pendiente' : i === 1 || i === 6 ? 'En firma' : 'Firmado';
   const cuotas = i % 3 === 0 ? 1 : s.duracion_meses >= 6 ? 3 : 2;
   const monto = s.monto;
   let cobrado = 0;
@@ -505,6 +505,7 @@ export const DATOS: Record<string, Fila[]> = {
     { id: 'fs-3', organizacion_id: 'org-norte', titulo: 'Contrato de mentoría de Rocío Álvarez', estado: 'completado', crm_cliente_id: null, creado_en: iso(hoy - 8 * DIA), vence_en: iso(hoy + 7 * DIA), completado_en: iso(hoy - 6 * DIA) },
     { id: 'fs-4', organizacion_id: ORG, titulo: 'Contrato de setter de Bruno Díaz', estado: 'en_curso', crm_cliente_id: null, creado_en: iso(hoy - 20 * DIA), vence_en: iso(hoy - 2 * DIA) },
     { id: 'fs-5', organizacion_id: 'org-norte', titulo: 'Contrato de servicios de Lucía Ferro', estado: 'anulado', crm_cliente_id: null, creado_en: iso(hoy - 5 * DIA), vence_en: iso(hoy + 10 * DIA) },
+    { id: 'fs-7', organizacion_id: ORG, titulo: `Contrato de servicios de ${NOMBRES[6]}`, estado: 'en_curso', crm_cliente_id: 'cli-07', creado_en: iso(hoy - 2 * DIA), vence_en: iso(hoy + 5 * DIA) },
     { id: 'fs-6', organizacion_id: ORG, titulo: 'Acuerdo de confidencialidad de Tomás Ruiz', estado: 'rechazado', crm_cliente_id: null, creado_en: iso(hoy - 12 * DIA), vence_en: iso(hoy + 3 * DIA) },
   ],
   documentos,
@@ -514,8 +515,10 @@ export const DATOS: Record<string, Fila[]> = {
     { clave: 'operaciones', nombre: 'Operaciones' },
   ],
   firma_firmantes: [
-    { id: 'ff-1', sobre_id: 'fs-1', nombre: 'Martín Gómez', email: 'martin@correo.test', estado: 'firmado', orden: 1 },
-    { id: 'ff-2', sobre_id: 'fs-1', nombre: 'Paula Demo', email: 'paula@empresademo.com', estado: 'pendiente', orden: 2 },
+    { id: 'ff-1', sobre_id: 'fs-1', nombre: 'Martín Gómez', email: 'martin@correo.test', pedir_documento: true, estado: 'firmado', orden: 1 },
+    { id: 'ff-2', sobre_id: 'fs-1', nombre: 'Paula Demo', email: 'paula@empresademo.com', pedir_documento: false, estado: 'pendiente', orden: 2 },
+    { id: 'ff-8', sobre_id: 'fs-7', nombre: NOMBRES[6], email: 'cliente7@correo.test', pedir_documento: true, estado: 'visto', orden: 1 },
+    { id: 'ff-9', sobre_id: 'fs-7', nombre: 'Empresa Demo', email: 'paula@empresademo.com', pedir_documento: false, estado: 'notificado', orden: 1 },
     { id: 'ff-3', sobre_id: 'fs-2', nombre: 'Julieta Paz', email: 'julieta@correo.test', estado: 'pendiente', orden: 1 },
     { id: 'ff-4', sobre_id: 'fs-3', nombre: 'Rocío Álvarez', email: 'rocio@correo.test', estado: 'firmado', orden: 1 },
     { id: 'ff-5', sobre_id: 'fs-4', nombre: 'Bruno Díaz', email: 'bruno@correo.test', estado: 'visto', orden: 1 },
