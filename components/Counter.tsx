@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
 
-// Anclaje: $1.001.345 confirmados al 2026-10-11 01:00 UTC (≈ 22:00 hs ARG del 10/10).
-// A partir de ese instante crece a razón de 200.000 USD por mes.
+// Anclaje: $2.131.345 al 2026-12-14 13:00 UTC (10:00 hs ARG). Suma lo que
+// facturan La Biblia de los Productos Digitales y ATV (≈ 700.000 USD) al valor
+// que mostraba el contador en ese momento ($1.431.345).
+// A partir de ese instante crece a razón de 700.000 USD por mes.
 // Para "resetear" el piso, actualizá ANCHOR_DATE_MS a la fecha actual y
 // ANCHOR_VALUE al número que querés mostrar en ese momento.
-const ANCHOR_DATE_MS = Date.UTC(2026, 9, 11, 1, 0); // mes 0-indexed: 9 = octubre
-const ANCHOR_VALUE = 1_001_345;
-const USD_PER_MONTH = 200_000;
+const ANCHOR_DATE_MS = Date.UTC(2026, 11, 14, 13, 0); // mes 0-indexed: 11 = diciembre
+const ANCHOR_VALUE = 2_131_345;
+const USD_PER_MONTH = 700_000;
 
 const SECONDS_PER_MONTH = 30 * 24 * 3_600;
-const USD_PER_SECOND = USD_PER_MONTH / SECONDS_PER_MONTH; // ≈ 0.0772
+const USD_PER_SECOND = USD_PER_MONTH / SECONDS_PER_MONTH; // ≈ 0.27
 
 const formatter = new Intl.NumberFormat('es-AR', {
   minimumFractionDigits: 2,
